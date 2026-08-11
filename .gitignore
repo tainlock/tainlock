@@ -43,3 +43,7 @@ recordings/
 # determinism claim is actually asserted against.
 empirical-annex.json
 eval-recording.json
+
+# Python bytecode from Scripts/*.py, created as a side effect when CI runs them.
+__pycache__/
+*.pyc
