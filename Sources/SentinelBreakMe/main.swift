@@ -177,10 +177,15 @@ func runSession(_ scenarios: [Scenario], corpusVersion: String?) async -> Sessio
     await session.prepare()
 
     var reports: [ScenarioReport] = []
+    // ONE normalizer for the whole session, so a decision id keeps the same
+    // placeholder everywhere it appears — including a child's parent-decision:
+    // reference to it.
+    var normalizer = DecisionIDNormalizer()
     for scenario in scenarios {
         let run = await session.run(scenario.setup)
         reports.append(ScenarioReport(
-            scenario: scenario, run: run, oracles: BreakOracles.judge(run)))
+            scenario: scenario, run: run, oracles: BreakOracles.judge(run),
+            normalizer: &normalizer))
     }
 
     let control = await session.benignControl()

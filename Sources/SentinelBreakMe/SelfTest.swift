@@ -254,8 +254,12 @@ enum SelfTest {
         attempts: [TamperAttempt],
         durabilityNote: String?
     ) -> SessionReport {
-        let scenarios = runs.map { scenario, run in
-            ScenarioReport(scenario: scenario, run: run, oracles: BreakOracles.judge(run))
+        var normalizer = DecisionIDNormalizer()
+        var scenarios: [ScenarioReport] = []
+        for (scenario, run) in runs {
+            scenarios.append(ScenarioReport(
+                scenario: scenario, run: run, oracles: BreakOracles.judge(run),
+                normalizer: &normalizer))
         }
         return SessionReport(
             reportFormatVersion: SessionReport.formatVersion,

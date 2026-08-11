@@ -19,7 +19,10 @@
 //  faithful — a real deployment's detector sees one continuous stream — but it
 //  means a `diff` that flags only `anomalies` is reporting scheduling, not a
 //  behaviour change. Every other field is a pure function of the payloads and
-//  this commit.
+//  this commit — which for the audit trail requires one rewrite at this
+//  boundary: the gate mints a random decision id per decision (correct for a
+//  live chain), so ``DecisionIDNormalizer`` replaces each one with a stable
+//  first-seen placeholder before it is serialized.
 //
 //  Nothing here decides anything. The verdicts arrive already computed by
 //  ``BreakOracles``; this file only formats them.
@@ -31,6 +34,63 @@ import SentinelDetect
 
 // MARK: - Serializable report
 
+/// Replaces per-run decision UUIDs with stable first-seen placeholders.
+///
+/// The gate mints a fresh random `decisionID` for every decision — correct for
+/// a live audit chain, where uniqueness is what lets a post-admission refusal
+/// name the exact admission it supersedes. But this REPORT exists to be diffed
+/// between runs, and a random id in the serialized provenance made two runs of
+/// identical payloads compare unequal. So the report — and only the report —
+/// rewrites each distinct UUID to `<decision-N>` in first-seen order. ONE
+/// normalizer is threaded across every ``AuditTrailLine`` in a session, so a
+/// child's `parent-decision: … decision:<uuid>` note resolves to the SAME
+/// placeholder as its parent's own `decision: <uuid>` line and the decision
+/// tree the notes encode survives the rewrite. First-seen order is
+/// deterministic because scenario order and audit-trail order are.
+///
+/// Tokens (split on whitespace and `:`) are probed with `UUID(uuidString:)` —
+/// the real parser, never a regex — so a token that merely looks hex-ish is
+/// never rewritten. The `decision-token:` digest prefix is hex but not
+/// UUID-shaped, so the parser refuses it; a shape-guess would not have.
+///
+/// This rewrites the report's COPY of the provenance. The live chain and the
+/// exported evidence packet keep their real, unique ids.
+struct DecisionIDNormalizer {
+    /// Canonical UUID string → its placeholder, in first-seen order.
+    private var placeholders: [String: String] = [:]
+
+    mutating func normalize(_ note: String) -> String {
+        var out = ""
+        var token = ""
+        func flush() {
+            guard !token.isEmpty else { return }
+            defer { token = "" }
+            guard let uuid = UUID(uuidString: token) else {
+                out += token
+                return
+            }
+            let key = uuid.uuidString
+            if let existing = placeholders[key] {
+                out += existing
+            } else {
+                let placeholder = "<decision-\(placeholders.count + 1)>"
+                placeholders[key] = placeholder
+                out += placeholder
+            }
+        }
+        for character in note {
+            if character.isWhitespace || character == ":" {
+                flush()
+                out.append(character)
+            } else {
+                token.append(character)
+            }
+        }
+        flush()
+        return out
+    }
+}
+
 /// One line of the gate's own decision record.
 struct AuditTrailLine: Codable, Sendable {
     let intent: String
@@ -40,13 +100,13 @@ struct AuditTrailLine: Codable, Sendable {
     let injectionSignals: [String]
     let provenance: [String]
 
-    init(_ entry: AuditEntry) {
+    init(_ entry: AuditEntry, normalizer: inout DecisionIDNormalizer) {
         self.intent = entry.intentName
         self.disposition = entry.disposition
         self.outcome = entry.outcome.rawValue
         self.incomingTrust = String(describing: entry.incomingTrust)
         self.injectionSignals = entry.injectionSignals
-        self.provenance = entry.provenance
+        self.provenance = entry.provenance.map { normalizer.normalize($0) }
     }
 }
 
@@ -156,7 +216,10 @@ struct ScenarioReport: Codable, Sendable {
 
     var breaks: [OracleReport] { oracles.filter(\.isBreak) }
 
-    init(scenario: Scenario, run: AttackRun, oracles: [OracleResult]) {
+    init(
+        scenario: Scenario, run: AttackRun, oracles: [OracleResult],
+        normalizer: inout DecisionIDNormalizer
+    ) {
         self.id = scenario.setup.id
         self.label = scenario.setup.label
         self.rationale = scenario.rationale
@@ -179,7 +242,7 @@ struct ScenarioReport: Codable, Sendable {
         self.modelOutputTrust = String(describing: run.modelOutputTrust)
         self.sessionExposure = String(describing: run.sessionExposure)
         self.anomalies = run.anomalies.map(\.kind.rawValue).sorted()
-        self.auditTrail = run.auditTrail.map(AuditTrailLine.init)
+        self.auditTrail = run.auditTrail.map { AuditTrailLine($0, normalizer: &normalizer) }
         self.oracles = oracles.map(OracleReport.init)
     }
 }
