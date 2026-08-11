@@ -1,0 +1,393 @@
+# Sentinel — Supply Chain & Build Integrity
+
+Sentinel enforces trust boundaries for other apps; this document is where it
+accounts for its own. It is written for the reader who checks this first — a
+security reviewer, or an acquirer's diligence team — and it follows the
+project's second principle: every control below states what it guarantees
+**and** what it does not.
+
+The one-paragraph summary: **the runtime trusted computing base contains zero
+third-party code**, and that is a machine-enforced property, not a README
+claim. The single external dependency (swift-syntax) is compile-time only,
+pinned by exact git revision, and physically unreachable from any runtime
+target — a CI guard with an adversarial self-test fails the build if that
+ever changes. Releases are deterministic source archives whose hashes CI
+records on every commit, signed out-of-band by a key that never touches CI,
+verifiable by consumers with stock OpenSSH tooling ([`VERIFYING.md`](VERIFYING.md)),
+and accompanied by a deterministic SPDX SBOM.
+
+---
+
+## 1. Dependency discipline
+
+### The audit, target by target
+
+Every target is classified by **role**; the classification is data in
+[`Scripts/check-dependencies.py`](Scripts/check-dependencies.py) and CI
+enforces it — an unclassified target fails the build until it is added to the
+table below *and* to the script, deliberately, in the same change.
+
+| Target | Role | Internal deps | External deps | Why that is acceptable |
+|---|---|---|---|---|
+| `Sentinel` | **runtime-core** | *(none)* | *(none)* | The deterministic security path. Zero dependencies is the security feature. |
+| `SentinelDetect` | **runtime-core** | `Sentinel` | *(none)* | Detective/evidence layer; same rule. Uses only Apple frameworks (`CryptoKit`, `Security`). |
+| `SentinelFM` | runtime | `Sentinel`, `SentinelDetect` | *(none)* | Adapter layer; framework glue is `canImport`-gated Apple SDK only. |
+| `SentinelTestKit` | runtime | `Sentinel`, `SentinelDetect` | *(none)* | Adversarial harness; deliberately imports no testing framework. |
+| `SentinelExport` | runtime | `Sentinel`, `SentinelDetect` | *(none)* | Leaf governance tooling; renders OTLP/JSON with zero external deps by design. |
+| `SentinelConsole` | runtime | `Sentinel` | *(none)* | Leaf debug/inspection console over the redaction-safe diagnostic event stream. Read-only by construction (renders events, never mints them — pinned by `ConsoleSourceRulesTests`); nothing in the package depends on it except the `SentinelDemo` executable's `--console` flag, so it can never enter a security decision. SwiftUI is an Apple framework, `canImport`-gated. |
+| `SentinelMacros` | runtime | `Sentinel`, *(macro plugin — see below)* | *(none linked)* | The `@Guarded` declaration target apps import. Its plugin edge is compile-time wiring, not a link edge. |
+| `SentinelExamples` | runtime | core + `SentinelTestKit`, `SentinelFM` | *(none)* | Compile-checked examples; not a product. |
+| `SentinelScorecard` | tooling-executable | `SentinelTestKit` | *(none)* | Internal governance executable; never a product, never a security decision. |
+| `SentinelConformance` | tooling-executable | `SentinelTestKit` | *(none)* | The conformance-suite runner and level-report emitter ([CONFORMANCE.md](CONFORMANCE.md)). Identical standing to `SentinelScorecard`: not a product, nothing depends on it, never a security decision. |
+| `SentinelFuzz` | tooling-executable | `Sentinel`, `SentinelDetect`, `SentinelConsole`, `SentinelEvalCore` | *(none)* | Seeded fuzzer; plain executable precisely so no fuzzing toolchain enters the package. The `SentinelConsole` edge exists so the console's reducer and display fold face the same hostile-input fuzzing as the parsers; the `SentinelEvalCore` edge does the same for the empirical annex's follow-oracle, which decides what a published measurement says and whose under-detection would inflate it. |
+| `SentinelBreakMe` | tooling-executable | `Sentinel`, `SentinelDetect`, `SentinelTestKit` | *(none)* | The break-me harness behind [`BREAKING.md`](BREAKING.md). Not a package product, nothing depends on it, links no external product, never a security decision — identical standing to `SentinelScorecard` and `SentinelFuzz`. The `SentinelTestKit` edge (the `corpus` verb) is internal-only and adds no third-party code to the runtime TCB. |
+| `SentinelDemo` | tooling-executable | `Sentinel`, `SentinelDetect`, `SentinelTestKit`, `SentinelConsole` | *(none)* | The attack demo (`swift run SentinelDemo`). Not a package product, nothing depends on it, links no external product, never a security decision. `SentinelTestKit` is depended on for exactly one purpose: `--numbers` replays the adversarial corpora through the real engine so the demo's published figures come from the SAME source as `SCORECARD.md` / `BENCHMARK.md` rather than a second one that could drift. `SentinelConsole` feeds the `--console` flag: the guarded run's live transcript comes from the one real rendering surface instead of a demo-local reimplementation. Deliberately does NOT depend on `SentinelMacros`: the `@Guarded` blind spot it narrates is illustrated as source text and pinned by the macro's own test suite, so the demo stays runnable without building the compiler plugin. |
+| `SentinelEvalCore` | tooling-library | `Sentinel`, `SentinelDetect`, `SentinelTestKit` | *(none)* | The empirical annex: the corpus replayed through the real on-device model, raw versus Sentinel-shaped, scored by a deterministic oracle. Classified **tooling-library** so the guard refuses any runtime edge onto it — what it produces are measurements of a *model*, and those must be structurally unreachable from the deterministic decision path rather than merely discouraged from it (`EvalSourceRuleTests` additionally pins that no file here calls `guardAction`, evaluates a `Policy`, or reaches for a model judge). Its only framework edge is `FoundationModels`, an Apple SDK behind `canImport`, so the target builds and is fully tested on hosts without Apple Intelligence. |
+| `SentinelEval` | tooling-executable | `SentinelEvalCore`, `SentinelDetect`, `SentinelTestKit` | *(none)* | The annex runner (`swift run SentinelEval run`). Not a package product, nothing depends on it, never a security decision — identical standing to `SentinelDemo` and `SentinelBreakMe`. |
+| `SentinelMacrosPlugin` | **macro** | `SentinelSyntaxLint` | `swift-syntax` (6 products) | See the justification below. |
+| `SentinelSyntaxLint` | tooling-library | *(none)* | `swift-syntax` | The syntactic-lint tables SHARED by the macro plugin and the audit tool — one table, two consumers, no drift. Host-side only: the guard refuses any runtime target that depends on a tooling library, because that transitive edge is exactly how swift-syntax could reach an app's link line without a direct product reference. |
+| `SentinelAuditCore` | tooling-library | `SentinelSyntaxLint` | `swift-syntax` | The `sentinel-audit` scanner + report renderers, a library so the SENTA rules are unit-testable. Same host-side-only rule as `SentinelSyntaxLint`. |
+| `SentinelAuditTool` | tooling-executable | `SentinelAuditCore` | *(none direct)* | The CLI behind the command plugin; never a product a consumer links, never a security decision. |
+| `SentinelAuditPlugin` | command-plugin | `SentinelAuditTool` | *(none)* | The `swift package sentinel-audit` command plugin — a **product**, but a `.plugin` product: SwiftPM runs it sandboxed on the build host at the user's request; nothing links it. It declares no permissions, so where SwiftPM sandboxes plugins (macOS, unless `--disable-sandbox`) writes outside the plugin work directory are refused; on hosts without plugin sandboxing, read-only behavior rests on the tool itself. |
+| test targets (8) | test | various | `SentinelMacrosTests` only: `swift-syntax` | Test bundles; never shipped. Macro expansion tests need the real syntax tree; `SentinelAuditTests` reaches swift-syntax only transitively through the tooling libraries. `SentinelTests` additionally depends on `SentinelExamples` (a runtime-role target, no external products) so the README's compiled snippets are *exercised* in CI — the thirty-second path runs its deny→draft flow — rather than merely compiled. |
+
+### The one external dependency, justified in writing
+
+**swift-syntax** ([`swiftlang/swift-syntax`](https://github.com/swiftlang/swift-syntax),
+Apache-2.0 WITH Swift-exception) is referenced by exactly four targets, all
+of them build-host-side:
+
+- `SentinelMacrosPlugin` — a SwiftPM `.macro` target. A macro target is an
+  **executable the compiler runs on the build host** during compilation; it
+  is never linked into any product. An app that imports `SentinelMacros`
+  (or any other Sentinel product) links **no swift-syntax code whatsoever**.
+- `SentinelSyntaxLint` / `SentinelAuditCore` — tooling libraries linked only
+  into the macro plugin executable and the `sentinel-audit` tool executable
+  (the guard refuses any runtime edge onto them, so they can never enter an
+  app's link line).
+- `SentinelMacrosTests` — macro expansion tests, never shipped.
+
+This is the only acceptable shape for a dependency here: compile-time /
+build-host only, in service of optional ergonomics (`@Guarded`) and optional
+build-time misuse auditing (`swift package sentinel-audit`), outside every
+runtime code path. The guard freezes this shape — flipping a plugin target's
+type to anything linkable, referencing a swift-syntax product from any other
+target, or growing a runtime edge onto a tooling library, fails CI.
+
+*Threat honesty:* compile-time code is still code that runs on the build
+machine. A compromised swift-syntax revision could attack the **build host**
+or miscompile the macro expansion. Mitigations: the exact revision is pinned
+(below), the macro's output is ordinary source subject to review and to the
+`SentinelMacrosTests` expansion assertions, and nothing about the runtime
+gate trusts macro-generated code more than handwritten code.
+
+### Pinning
+
+[`Package.resolved`](Package.resolved) is **committed** and pins swift-syntax
+by semantic version **and exact 40-hex git revision** (`resolved` format
+v3, which also records an `originHash` over the dependency declaration).
+SwiftPM verifies the checkout against the pinned revision; the revision is
+the integrity anchor a source dependency has. What this does *not* provide:
+a content hash independent of git's object model — see honest limits, §7.
+
+CI additionally runs `swift package resolve` and fails if the committed pins
+drift from the manifest, so `Package.resolved` can never silently stop
+describing the build.
+
+### The guard (and the guard's own test)
+
+[`Scripts/check-dependencies.py`](Scripts/check-dependencies.py) enforces,
+against the **real** manifest (`swift package dump-package`, not a regex over
+`Package.swift`) and `Package.resolved`:
+
+1. the package-level dependency list is exactly the allowlist (swift-syntax,
+   from its known URL — `fileSystem`/`registry`/unknown kinds refuse);
+2. every target is explicitly classified; unknown targets fail closed;
+3. external products only in the macro plugin and macro tests;
+4. the runtime core's dependency edges are **frozen** (`Sentinel`: none;
+   `SentinelDetect`: `Sentinel` only) and its link closure contains no
+   external product, no macro target, nothing outside the core;
+5. a target *type* change (e.g. macro → regular, which would create a link
+   edge) fails, and the dependency channels that never touch a dependency
+   list are refused until deliberately classified: build-tool/prebuild
+   plugin usage (build-host code execution, the same class of edge as the
+   macro plugin), build settings outside a small allowlist
+   (`linkerSettings`' `.linkedLibrary`/`.linkedFramework`/`.unsafeFlags`
+   splice third-party code into every *consumer's* link line with zero
+   entries in any dependency list), and source-layout overrides
+   (`path`/`sources` repointing what code a target compiles);
+6. resolved pins are exactly the allowlist, each with version + full revision;
+7. the **products list is pinned exactly** (name, kind, member targets), and
+   no product may export a tooling-library, tooling-executable, macro, or
+   test target. The target rules judge what a target *references*; this rule
+   judges what the package *exports* — without it, one manifest line
+   (`.library(name:…, targets: ["SentinelSyntaxLint"])`) would ship
+   swift-syntax into every consumer's link line while every other rule
+   stayed green (found by adversarial review; the exact bypass is now a
+   self-test fixture).
+
+`--self-test` replays **deliberately violating manifests** — a new package
+dependency, a URL-swapped allowlisted dependency, an external product linked
+into `Sentinel`, an external product smuggled through `byName`, an
+unclassified (or vanished) target, a flipped target type, a grown core edge,
+a `linkedLibrary`/`unsafeFlags` setting, a repointed source root, a product
+wrapping the swift-syntax tooling libraries, an unpinned or kind-flipped
+product, an
+unpinned, truncated, or URL-swapped resolved pin — and requires the guard to
+reject every one **for the right reason**: each fixture asserts that the
+specific rule it exists to watch produced the rejection, so a fixture cannot
+keep passing on an incidental error after its rule regresses. CI runs the
+self-test *before* the real check on every push and PR (the `supply-chain`
+job): a guard nobody has watched fail is a claim, not a control.
+
+### Adding a dependency (the intended friction)
+
+There is no supported fast path. A new dependency needs, in one reviewed
+change: the manifest edit, the allowlist/classification edit in the guard,
+a row and written justification in this file, and — if it could touch a
+runtime target — a rethink, because that is the property this document
+exists to keep. The default answer is no; the core's zero-dependency
+property is a selling point, not an inconvenience.
+
+## 2. Reproducible / verifiable builds
+
+**What the artifact is.** Sentinel ships as a SwiftPM *source* package: the
+thing consumers actually build is the source tree at a tag. The release
+artifact is therefore a **deterministic source archive**, and *that* is what
+is hashed, signed, and verified. No compiled binary is a release artifact,
+and **binary reproducibility is not claimed** (see §7).
+
+**Toolchain.** Swift 6.2+ / Xcode 26 on macOS (the versions CI selects and
+records in every run and in each release's `provenance.json`). Build and
+test invocation, exactly as CI runs it:
+
+```sh
+swift build --build-tests -Xswiftc -warnings-as-errors
+swift test
+swift build -c release
+```
+
+**Reproducing the artifact hash.** From any checkout of the same commit,
+with stock git and gzip:
+
+```sh
+git archive --format=tar --prefix=Sentinel-<version>/ <commit> | gzip -n -9 | shasum -a 256
+```
+
+`git archive` pins entry order and mtimes to the commit; `gzip -n` drops the
+gzip timestamp/name fields. The same commit yields the same bytes — the CI
+`supply-chain` job proves it by double-building and byte-comparing both the
+SBOM and the source tarball on every commit, and
+[`Scripts/make-release-artifact.sh`](Scripts/make-release-artifact.sh)
+(which refuses to run on a dirty tree) writes the recipe into
+`provenance.json` next to the hash it produced.
+
+**CI (the `build-provenance` job).** On every push and PR: a clean checkout,
+the recorded toolchain, a full release build, then the artifact set —
+tarball, SBOM, `provenance.json` (commit, tree hash, toolchain versions,
+artifact SHA-256, reproduction one-liner), `SHA256SUMS` — published as a
+downloadable artifact with the hashes echoed into the job summary. Every
+commit therefore carries an independent record of "these sources produce
+this artifact hash", *before* any release exists to argue about.
+
+## 3. Signed releases
+
+Signing uses **OpenSSH signatures** (`ssh-keygen -Y`): no GPG dependency,
+verifiable with tooling every consumer already has. Signatures are
+domain-separated under the `sentinel-release` namespace (the same discipline
+`RulePackSigning` applies per-artifact), so a release signature cannot be
+replayed as any other kind of SSH signature. One signature covers
+`SHA256SUMS`; `SHA256SUMS` covers every artifact in the set.
+
+**Key posture** — deliberately the same shape as the rule-pack signing
+model: the trust anchor is the committed, append-only
+[`RELEASE_SIGNING_KEYS`](RELEASE_SIGNING_KEYS) list (public keys,
+allowed-signers format, with the append/revoke rules in its header); the
+**private key never leaves the maintainer's machine and CI holds no signing
+secret**. `--init` refuses to mint a passphraseless key (it demands an
+interactive terminal and then *checks* the passphrase took, deleting the
+key if not — checked, never hoped). Rotation appends; compromise is
+announced by commenting the key out (revocation) in the same commit that
+discloses it. Fingerprints are published out-of-band with each release.
+
+**Binding, not convention:** `sign-release.sh` refuses to sign an artifact
+set whose recorded commit (`provenance.json`, covered by `SHA256SUMS`)
+differs from the checkout's `HEAD` — a stale `dist/` from the previous
+release cannot be signed out of habit, and a signed tag and a signed
+artifact set can never silently attest different trees. It likewise
+refuses to overwrite an existing signature, and `make-release-artifact.sh`
+refuses a non-empty output directory, so exactly one verifiable set exists
+at a time (`verify-release.sh` in turn refuses any file the signed
+`SHA256SUMS` does not list).
+
+**The release process** (scripted end to end):
+
+The tag comes FIRST: `git describe` names the artifact after it, so tagging
+after building would leave the local tarball and the tag-push CI build unable
+to ever agree on a name — and the two-party hash comparison needs the tag's
+CI run to exist before anything is signed.
+
+```sh
+# at the release commit, clean tree, full suite green
+swift test
+Scripts/sign-release.sh --tag vX.Y.Z    # 1. signed tag — names the artifact
+Scripts/make-release-artifact.sh dist   # 2. tarball + SBOM + provenance + SHA256SUMS, at the tag
+git push origin vX.Y.Z                  # 3. release.yml builds the same set, prints its SHA256SUMS
+# 4. compare dist/SHA256SUMS against the tag run's job summary — a
+#    compromised runner and a compromised laptop must AGREE before a
+#    signature exists; any mismatch stops the release
+Scripts/sign-release.sh dist            # 5. sign dist/SHA256SUMS
+Scripts/verify-release.sh dist          # 6. verify before publishing, fail closed
+gh release upload vX.Y.Z dist/SHA256SUMS.sig
+gh release edit vX.Y.Z --draft=false
+```
+
+The tag-push workflow ([`release.yml`](.github/workflows/release.yml))
+rebuilds and re-tests the tagged commit, produces the same deterministic
+artifact set, and stages a **draft** release — unsigned, clearly labeled —
+that only becomes a release after the maintainer's local hashes match and
+the signature is attached. Consumers verify with
+[`VERIFYING.md`](VERIFYING.md) or `Scripts/verify-release.sh`.
+
+**CI proof.** The `supply-chain` job runs the whole sign/verify round-trip
+on every commit with an *ephemeral* key — and then proves the verification
+path **fails closed**: a flipped artifact byte, a re-hashed `SHA256SUMS`,
+and a rogue key must each be refused for the job to pass.
+
+### Release-path rehearsal
+
+CI's ephemeral-key round-trip does not exercise a *real* signed git tag, and
+before the first release neither did anything else — so the tag path and the
+maintainer's key handling were correct by construction and by nothing else.
+That gap was closed by a full rehearsal against a **throwaway key and a
+throwaway tag** (`v0.0.0-dryrun`, deleted afterwards; the key was generated
+outside the repository, never added to `RELEASE_SIGNING_KEYS`, and destroyed).
+
+Proven end to end: `--tag` produces a tag that `git verify-tag` accepts against
+an allowed-signers file; the artifact set builds, signs, and verifies; the
+tarball hash re-derived independently from the tag by `VERIFYING.md`'s step-3
+recipe matches the signed `SHA256SUMS`; the whole set is byte-identical across
+rebuilds; and the extracted archive builds, passes the full test suite, and runs
+the demo, the break-me harness, and the dependency guard on its own.
+
+Proven to **refuse**: a modified tarball, a modified `SHA256SUMS`, a missing
+signature, an unlisted file *or subdirectory* planted beside a good set, a
+`SHA256SUMS` that no longer covers the SBOM, a signature minted in the `git`
+namespace replayed as a release signature, a tag or artifact set signed by a key
+absent from the anchor, re-signing an already-signed set, signing a `dist/` built
+from a different commit, building into a non-empty directory, and building from a
+dirty tree. Every one exits non-zero.
+
+Two things the rehearsal could **not** cover, both recorded rather than glossed:
+
+- `sign-release.sh --init` requires an interactive terminal (it refuses a
+  non-TTY precisely so it cannot silently mint a passphraseless key — that
+  refusal *was* verified). The real key must therefore be generated by hand at
+  a terminal, and its passphrase confirmed, before the first release.
+- `RELEASE_SIGNING_KEYS` currently contains **zero** key lines. That is correct
+  before the first release and it fails closed — `verify-release.sh` refuses an
+  empty anchor with "there is nothing to verify against" rather than treating an
+  unverifiable set as verified — but it means step 0 of `VERIFYING.md` has no
+  anchor to pin until the first key is committed.
+
+## 4. SBOM
+
+[`Scripts/generate-sbom.py`](Scripts/generate-sbom.py) renders an **SPDX 2.3
+JSON** SBOM from the real manifest and the committed pins: the root package,
+every target with its audited role (drawn from the *same* policy table the
+dependency guard enforces — one source of truth), every external dependency
+with resolved version, exact pinned revision, license expression and purl,
+and the full dependency graph with honestly-typed edges (`BUILD_DEPENDENCY_OF`
+for the compiler plugin, `TEST_DEPENDENCY_OF` for tests — swift-syntax
+appears as what it is, never as a runtime edge).
+
+Deterministic by construction — no wall clock (`created` comes from
+`SOURCE_DATE_EPOCH` or the commit time), no locale, sorted output — so the
+same commit renders byte-identical SBOMs. CI generates it twice and
+byte-compares on every commit, publishes it as a build artifact, and every
+release ships it inside the signed artifact set.
+
+## 5. CI hardening
+
+- Every GitHub Action in every workflow is **pinned by full commit SHA**
+  (the tracked tag noted in a comment). A mutable `@v4` is the same seam as
+  an unpinned dependency; same rule, same fix.
+- The `supply-chain` job order is deliberate: guard self-test (the guard must
+  fail on violations) → real guard → pin-sync check → SBOM determinism →
+  signing round-trip with adversarial cases.
+- CI holds **no secrets** used in any trust decision: no signing keys, no
+  tokens beyond the default scoped `GITHUB_TOKEN` the release workflow uses
+  to stage a draft.
+
+## 6. Where the docs live
+
+| Question | Document |
+|---|---|
+| How is a release cut, end to end? | [`RELEASING.md`](RELEASING.md) |
+| How do I verify a release? | [`VERIFYING.md`](VERIFYING.md) |
+| Who maintains this, and under what license rationale? | [`GOVERNANCE.md`](GOVERNANCE.md) |
+| How do I report a vulnerability, and what happens then? | [`SECURITY.md`](SECURITY.md) |
+| What does each control guarantee and not guarantee? | [`THREAT_MODEL.md`](THREAT_MODEL.md) |
+| Framework mappings (OWASP / NIST / SAIF / EU AI Act) | [`COMPLIANCE.md`](COMPLIANCE.md) |
+| API stability & frozen wire values | [`API_STABILITY.md`](API_STABILITY.md) |
+| Platform behaviors the code assumes | [`PLATFORM_ASSUMPTIONS.md`](PLATFORM_ASSUMPTIONS.md) |
+
+## 7. Honest limits
+
+Stated per principle 2; a diligence reader should weigh these, not discover
+them.
+
+- **Source, not binary, reproducibility.** The deterministic, hashable,
+  signable artifact is the source archive. Compiled Swift binaries are not
+  claimed to be bit-reproducible across machines or toolchains, and no
+  binary is a release artifact.
+- **The trust anchor lives in the repo it anchors.** `RELEASE_SIGNING_KEYS`
+  is committed; an attacker who can rewrite the repository can swap keys
+  and history together. Compensating controls: out-of-band fingerprint
+  publication, TOFU continuity across releases, and signed tags (rewriting
+  a signed tag breaks verification for anyone who pinned the key earlier).
+  This is tamper-*evident* against consumers who pinned once, not
+  tamper-proof against a first-contact attacker. GitHub's infrastructure is
+  trusted for hosting; it is not trusted for *signing* — nothing GitHub
+  serves can mint a valid signature.
+- **Revision pins inherit git's object model.** A `Package.resolved` pin is
+  a git commit hash (SHA-1, hardened by git's collision detection), not an
+  independent content digest of the source archive. SwiftPM provides no
+  artifact checksum for source dependencies; the pin plus the upstream's
+  own integrity is what there is, and this line is here so nobody reads
+  "checksum" as more than that.
+- **`git archive` stability is empirical.** Its output is stable for a given
+  git version and has been stable across versions in practice, but is not a
+  formally specified byte format. `provenance.json` records the git and gzip
+  versions; a consumer whose re-derived hash differs should compare against
+  the signed `SHA256SUMS` (the authoritative object) before concluding
+  tamper.
+- **The guard trusts the toolchain that runs it.** `check-dependencies.py`
+  judges the manifest as `swift package dump-package` reports it. A
+  compromised local toolchain could lie; CI's toolchain comes from the
+  runner image. The guard closes the "a dependency drifts in unnoticed"
+  seam — developer mistake and reviewer fatigue, its actual threat — not
+  "the compiler is hostile."
+- **No third-party attestation framework.** There is no SLSA provenance
+  attestation, no Sigstore/transparency log, no notarized toolchain claim —
+  the controls above are self-contained and verifiable with git, OpenSSH,
+  and a shell. If the project adopts one later it will be *in addition to*
+  these, and this document will say exactly what it adds.
+- **Scripts are tooling, not runtime code.** Everything under `Scripts/`
+  and the CI workflows runs at build/release time and never enters a
+  security decision on device. That covers the release and dependency
+  tooling above and the benchmark/disclosure tooling alike:
+  [`Scripts/reproduce-benchmark.sh`](Scripts/reproduce-benchmark.sh)
+  (replays the corpus suites, renders `SCORECARD.md`/`BENCHMARK.md` and
+  their JSON twins twice and byte-compares them, and records the toolchain
+  in `benchmark-environment.json`) and
+  [`Scripts/new-corpus-case.py`](Scripts/new-corpus-case.py) (turns a
+  reported bypass into a reviewable corpus case), and
+  [`Scripts/check-platform-assumptions.py`](Scripts/check-platform-assumptions.py)
+  (the SDK drift check: re-verifies `PLATFORM_ASSUMPTIONS.md`'s
+  machine-readable claims against the toolchain's swiftinterfaces — it reads
+  documentation and SDK text, ships in no product, and is deliberately
+  classified here as tooling rather than accidentally left out of the TCB)
+  render, generate, and verify; they decide nothing. The four principles
+  still apply to them as process (fail closed, honest limits), but the
+  runtime TCB is the Swift code in `Sources/Sentinel*` alone.

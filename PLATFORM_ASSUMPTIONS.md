@@ -1,0 +1,1028 @@
+# Platform assumptions
+
+Every place Sentinel's behavior touches an Apple platform behavior, audited
+against **official reference documentation** (developer.apple.com doc pages,
+Apple-shipped SDK headers/swiftinterfaces, Apple man pages, the Apple Platform
+Security guide). Forum posts, WWDC transcripts, and DTS replies are **not**
+reference documentation and are classified accordingly.
+
+**The design rule this file enforces:** Sentinel never branches on an exact
+platform error value where a *class* of failures is possible. Every
+authentication, confirmation, signing, Keychain, and storage failure fails
+closed (or degrades along a documented, evidence-visible ladder) regardless of
+the specific error — so behavior stays correct even if the exact code differs
+on a given OS version. Where an exact code *is* matched, matching it only
+widens a recovery or colors evidence; an unknown code always takes the
+stricter path. `Tests/SentinelTests/PlatformAssumptionTests.swift`,
+`Tests/SentinelFMTests/DeviceAuthenticatorTests.swift`, and
+`Tests/SentinelTests/SignerFailoverTests.swift` prove each failure path under
+a **generic** injected error, not just the folklore-predicted one.
+
+Confidence levels:
+
+- **DOCUMENTED** — stated in Apple reference documentation (URL cited).
+- **FORUM-SOURCED** — supported only by forums/WWDC/community reports.
+- **INFERRED** — no official source found; plausible from API design or
+  observed behavior.
+
+**Machine-checkable claims.** This file is the project's most perishable
+artifact, and both historical errors in it were staleness errors: a correct
+absence finding went version-stale in one SDK cycle (the "Dynamic Profile"
+entry below), and a per-tool-call decision hook was assumed that Apple never
+shipped. Entries whose claim has a swiftinterface form therefore carry a
+fenced ` ```sdk-check ` block — symbol patterns, module, expected
+presence/absence, and the **SDK version the claim was last verified under**
+(the field whose absence caused both errors). CI re-verifies every block
+against the current toolchain via
+[`Scripts/check-platform-assumptions.py`](Scripts/check-platform-assumptions.py)
+(`--self-test` proves the check fires); a red run gates a release until the
+assumption is re-verified and this file updated (RELEASING.md). Entries with
+no block are behavioral claims with no interface form — the tool counts and
+names them as **manual**, never silently implying it verified them. A green
+run means the enumerated patterns still hold, nothing more; the prose and its
+confidence labels remain the claim of record.
+
+---
+
+## 1. LocalAuthentication fails somehow when it cannot present UI
+
+**Assumption:** `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` in a
+context that cannot show UI (non-foregrounded App Intent, extension, headless
+run) fails — by throwing some `LAError` or returning `false` — rather than
+silently succeeding.
+
+- **Confidence:** SPLIT. The `LAError` code list is DOCUMENTED
+  ([LAError](https://developer.apple.com/documentation/localauthentication/laerror)),
+  but **which** error a background caller gets — or that it errors at all — is
+  INFERRED. `.notInteractive` is documented *only* as the consequence of the
+  developer setting `LAContext.interactionNotAllowed = true`, not of being
+  backgrounded. The "caller is not running foreground" message seen in the
+  field appears in no reference documentation.
+- **Where the code touches it:** `SentinelFM/AppIntentsBridge.swift`
+  (`DeviceOwnerAuthenticator`).
+- **How the code stays correct if the assumption is wrong:**
+  the reduction is **total** — `canEvaluatePolicy` false, any thrown error of
+  any type/domain/code, and a plain `false` all reduce to `false`, which the
+  gate turns into `SentinelError.authenticationFailed` (audit outcome
+  `.failed`). There is no branch on any specific `LAError` anywhere in the
+  package. If a future OS invents a new failure code — or *succeeds* with a
+  new prompt style — behavior is respectively unchanged / legitimately
+  allowed. The one unguarded residual: if LA neither threw nor returned, the
+  gate would await forever — a liveness (hang) risk, never a fail-open.
+- **Tests:** `DeviceAuthenticatorTests` — every documented `LAError`, a
+  non-LA error type, a fabricated LAError-domain code (`-9999`), and a
+  foreign-domain `NSError` all deny.
+- **Device checklist:**
+  - [ ] Trigger a `.authenticate`-gated intent from Siri with the app
+        backgrounded on a real device (iOS 26.x): confirm the gate throws
+        `authenticationFailed` (or the OS presents systemwide auth UI and it
+        legitimately succeeds) — and note the actual `LAError` code observed.
+  - [ ] Same from a locked device.
+  - [ ] Confirm no hang: the call returns within the OS timeout.
+
+## 2. Confirmation requests fail rather than auto-confirm when UI cannot present
+
+**Assumption:** App Intents' `requestConfirmation()` (or an app's own sheet)
+in a context that cannot present either throws or never returns success — it
+never *silently confirms*.
+
+- **Confidence:** the user-cancel → throw path is DOCUMENTED
+  ([requestConfirmation()](https://developer.apple.com/documentation/appintents/appintent/requestconfirmation())):
+  "returns normally if they confirm the operation, but throws an error if
+  they cancel it." The cannot-present behavior (backgrounded, headless
+  Shortcuts run) is FORUM-SOURCED/INFERRED — no documented error,
+  termination, or hang semantics exist.
+- **Where the code touches it:** it deliberately doesn't. Sentinel never calls
+  `requestConfirmation` itself; the `SentinelHost.requestConfirmation(summary:)`
+  seam returns a plain `Bool`, and the gate treats **anything but `true` as a
+  decline** (`SentinelError.userDeclined`). Hosts that can run without UI
+  report `CheckpointAvailability.unavailable`, and the gate then denies
+  *before asking* (`SentinelError.checkpointUnavailable` + resumable
+  `PendingActionRecord`). A host that *wrongly* reports `.available` still
+  cannot mint consent — its presentation failure must surface as a non-`true`
+  return, which denies.
+- **How the code stays correct if the assumption is wrong:** if the platform
+  *terminates* `perform()` outright, the guarded body never runs — fail
+  closed by termination. If the platform *hangs*, the gate hangs with it — a
+  liveness cost, never consent. If the host maps a thrown platform error to
+  `true`, that is a host bug Sentinel cannot see (Principle 4); the shipped
+  hosts (`IntentSentinelHost`, `HeadlessSentinelHost`) never do.
+- **Tests:** `PlatformAssumptionTests` ("wrong `.available` flag" suite),
+  `HeadlessCheckpointTests` (denial before any prompt; availability read
+  fresh per decision).
+- **Device checklist:**
+  - [ ] Run a `.confirm`-gated intent headless from Shortcuts automation:
+        record whether `perform()` is terminated, throws, or hangs — and that
+        in every case the guarded body did not run.
+  - [ ] Verify the `PendingActionRecord` + `checkpoint-unavailable:` audit
+        note appear when the host reports `.unavailable`.
+
+## 3. Foreground-continuation APIs are unavailable in extensions/widgets
+
+**Assumption:** an extension/widget cannot use App Intents'
+foreground-continuation mechanism to "just bring the app forward" instead of
+Sentinel's pending-action path.
+
+- **Confidence:** DOCUMENTED — not in prose, but in the shipped SDK
+  swiftinterface: `ForegroundContinuableIntent` carries
+  `@available(iOSApplicationExtension, unavailable)` (and the equivalent for
+  every extension platform), which is a compiler-enforced API contract. The
+  protocol is also deprecated in iOS 26 in favor of
+  `supportedModes: .foreground(.dynamic)`.
+- **Where the code touches it:** nowhere — by design. Sentinel's headless
+  story (`HeadlessCheckpoint.swift`) never depends on any continuation API:
+  a checkpoint that cannot present is a **denial** with a resumable record,
+  and resuming re-runs the full gate from a presenting context.
+- **How the code stays correct if the assumption is wrong:** if Apple ships
+  extension-side continuation, nothing changes — hosts gain a nicer way to
+  get the user into the app, and the gate still decides fresh there.
+- **Tests:** `HeadlessCheckpointTests` (a pending record is never an approval
+  token; resume = full re-gate).
+- **Device checklist:**
+  - [ ] In an App Intents extension target, confirm a
+        `ForegroundContinuableIntent` conformance fails to compile.
+
+```sdk-check
+claim: appintents-foreground-continuable-extension-unavailable
+module: AppIntents
+platform: ios
+verified-sdk: 26.5
+expect: present
+regex: @available\(iOSApplicationExtension, unavailable\)\n(@available\([^\n]*\)\n)*public protocol ForegroundContinuableIntent
+match: deprecated: 26.0
+```
+
+## 4. Secure Enclave key invalidation semantics
+
+**Assumption (as now documented in code):** Apple invalidates keys/items
+**bound** to auth factors — `.biometryCurrentSet` items on biometric
+re-enrollment, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` items on
+passcode removal. Sentinel's signing key carries **no** such binding
+(CryptoKit's default access control is
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` with **no** constraint
+flags), so those triggers *should not* invalidate it.
+
+- **Confidence:** the flag-bound invalidation is DOCUMENTED
+  ([biometryCurrentSet](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset):
+  "The item is invalidated if fingers are added or removed for Touch ID, or
+  if the user re-enrolls for Face ID";
+  [kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly](https://developer.apple.com/documentation/security/ksecattraccessiblewhenpasscodesetthisdeviceonly):
+  "Disabling the device passcode causes all items in this class to be
+  deleted"). The **survival of an unbound key** is INFERRED from that
+  scoping — no official document states it.
+- **Where the code touches it:** `SentinelDetect/SignerFailover.swift`,
+  `SecureEnclaveSigner.swift`.
+- **How the code stays correct if the assumption is wrong (in either
+  direction):** the failover is **trigger-agnostic**. ANY
+  `signature(for:)` throw — documented invalidation, undocumented
+  invalidation, vanished Keychain item, undecryptable blob after a restore —
+  fails over stickily to the software tier, emits one `SignerFailoverEvent`
+  recorded as a `.securityEvent`, and a pinned verifier fails the downgraded
+  packet closed. No error type or code is ever matched.
+- **Tests:** `SignerFailoverTests` — the injected primary failure is an
+  arbitrary error type, not an enumerated Keychain/CryptoKit error;
+  both-signers-fail propagates (export fails loudly).
+- **Device checklist:**
+  - [ ] On Enclave hardware: enroll signing, add/remove a fingerprint (or
+        re-enroll Face ID), sign again — record whether the unbound key
+        survived (expected) or the failover event fired (also correct).
+  - [ ] Remove the device passcode, relaunch, sign — same recording.
+  - [ ] Restore a backup to a second device: confirm the blob fails to
+        decrypt, is cleared, and a fresh key mints (old exports still verify
+        against their embedded old key).
+
+## 5. Keychain accessibility for background/locked reads
+
+**Assumption:** `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` items are
+readable from background processes any time after first unlock; before first
+unlock, reads fail (with `errSecInteractionNotAllowed`).
+
+- **Confidence:** DOCUMENTED — the accessibility semantics on the
+  [doc page](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly)
+  ("recommended for items that need to be accessed by background
+  applications"); the specific error for locked-state reads in the Apple SDK
+  header `SecItem.h` ("the error errSecInteractionNotAllowed will be
+  returned if the item's data is not available until a device unlock
+  occurs").
+- **Where the code touches it:** `KeychainKeyStore`
+  (`SecureEnclaveSigner.swift`) pins that accessibility class on every
+  signing-key item (drift-locked by `KeychainAccessibilityTests`).
+- **How the code stays correct if the assumption is wrong:** no code branches
+  on `errSecInteractionNotAllowed`. `load` treats **any** status other than
+  `errSecSuccess`/`errSecItemNotFound` as a thrown error; `preferred()` then
+  degrades to a per-process software key — the evidence packet reports the
+  backend honestly and pinned verification fails closed. The only
+  exact-status match anywhere is `errSecDuplicateItem` (a DOCUMENTED
+  `SecItemAdd` result), and matching it only enables add-race *adoption*; an
+  unknown status still lands on the safe degradation.
+- **Tests:** `KeychainAccessibilityTests` (class pinned);
+  `SignerFailoverTests.resilientAlwaysSigns` (degradation always yields a
+  working signer).
+- **Device checklist:**
+  - [ ] Reboot, do **not** unlock, trigger a gate decision via Siri: confirm
+        signing degrades (per-process key) rather than crashing, and the
+        export's `signingBackend` says so.
+  - [ ] After first unlock, lock the device, trigger a background intent:
+        confirm the persisted key loads.
+
+## 6. File protection classes
+
+**Assumption:** `.completeUntilFirstUserAuthentication` files are writable
+while locked (after first unlock); `.none` files are writable always
+(including before first unlock).
+
+- **Confidence:** DOCUMENTED
+  ([completeUntilFirstUserAuthentication](https://developer.apple.com/documentation/foundation/fileprotectiontype/completeuntilfirstuserauthentication),
+  [none](https://developer.apple.com/documentation/foundation/fileprotectiontype/none)).
+- **Where the code touches it:** `AuditChainStore.applyFileProtection`
+  (class C on segments, guarded `#if os(iOS) || os(watchOS) || os(tvOS) ||
+  os(visionOS)` — macOS has no equivalent per-file Data Protection on
+  non-Data-Protection volumes, so the guard is the correct availability
+  boundary); `AuditDurability.applyNoProtection` (the reserve deliberately
+  carries no class so it can absorb entries pre-first-unlock — an honest,
+  threat-modeled limit).
+- **How the code stays correct if the assumption is wrong:** a
+  Data-Protection-blocked write is just another failing `write(2)`/`open(2)`
+  — the durability ladder degrades to the reserve, and at reserve exhaustion
+  denies lethal-trifecta actions fail-closed. Failure to *apply* a class
+  throws at store construction (never silently stores unprotected).
+- **Tests:** `AuditDurabilityLadderTests` injects the errnos these outages
+  really surface (EPERM, ENOSPC); `PlatformAssumptionTests.UnknownErrnoLadderTests`
+  is what proves an errno the code has never heard of degrades identically —
+  the classification colors evidence and never changes behavior.
+- **Device checklist:**
+  - [ ] Reboot without unlocking; trigger appends: confirm entries land in
+        the reserve and flush into class-C storage after unlock, with the
+        episode recorded as a `.securityEvent`.
+
+## 7. Syscall semantics (`F_FULLFSYNC`, `F_PREALLOCATE`, `O_NOFOLLOW`)
+
+- **Confidence:** DOCUMENTED (Apple-shipped `fcntl(2)`/`open(2)` man pages),
+  with documented caveats the code and THREAT_MODEL preserve: F_FULLFSYNC "is
+  currently implemented on HFS, MS-DOS (FAT), UDF and APFS" and some drives
+  ignore the flush; F_PREALLOCATE may allocate less than requested;
+  `O_NOFOLLOW` fails a symlink open with `ELOOP`.
+- **Where the code touches it:** `AuditChainStore.synchronize`,
+  `EmergencyAuditReserve` (open/stat/pread through the fd).
+- **How the code stays correct if the assumption is wrong:** the
+  `F_FULLFSYNC` → `fsync` fallback triggers **only** on the
+  documented-unsupported errnos (`ENOTSUP`/`EINVAL`/`ENOTTY`); any other
+  failure **fails the sync loudly** — an unknown errno can never silently
+  downgrade durability to drive-cache strength. Reserve pre-allocation is
+  best-effort by declaration (`preallocated` is evidence, not a guarantee).
+  An unexpected errno on the reserve open fails the open (quarantine or
+  `.io`), never a fall-through.
+- **Tests:** `PlatformAssumptionTests.SynchronizeUnknownFailureTests`
+  (unknown fcntl failure throws, attributed to `F_FULLFSYNC`, no silent
+  fsync); the "judged through the fd" ladder suite.
+
+## 8. Simulator Secure Enclave emulation
+
+**Assumption (now correctly scoped):** modern simulator runtimes have been
+**observed** to report `SecureEnclave.isAvailable == true` while emulating
+the key in software.
+
+- **Confidence:** FORUM-SOURCED/INFERRED. **The oft-cited claim that the
+  Xcode 15 release notes document this is false** — the actual release notes
+  contain no mention of the Secure Enclave, and
+  [`SecureEnclave.isAvailable`](https://developer.apple.com/documentation/cryptokit/secureenclave/isavailable)'s
+  documentation says nothing about the simulator.
+- **Where the code touches it:** `SecureEnclaveSigner.isSupported`.
+- **How the code stays correct if the assumption is wrong (either way):**
+  the exclusion is `#if targetEnvironment(simulator)` — a **compiler fact**,
+  not a runtime platform behavior. If the simulator reports `true`, we
+  refuse the dishonest `secure-enclave-p256` label; if it reports `false`,
+  we return `false` anyway. Either way the simulator gets the software tier,
+  honestly labeled.
+- **Device checklist:**
+  - [ ] On a current simulator runtime, log `SecureEnclave.isAvailable` and
+        record the value per Xcode version (this file's claim is
+        observational and should be re-checked per release).
+
+## 9. LAContext state-change and non-reuse
+
+**Assumption:** `canEvaluatePolicy` success does not guarantee
+`evaluatePolicy` success; a fresh `LAContext` does not inherit a prior
+context's grant.
+
+- **Confidence:** the first half is DOCUMENTED ("Don't store the return
+  value… it might change"; "Don't assume that a previous successful policy
+  evaluation means that future evaluations will also succeed"). The second
+  half is documented **by scoping**: `touchIDAuthenticationAllowableReuseDuration`
+  defaults to 0 and applies "for the receiver" only — but no sentence
+  literally says a new context never inherits a grant, so that exact claim
+  is inference from documented scoping.
+- **Where the code touches it:** `DeviceOwnerAuthenticator` mints a fresh
+  `LAContext` per request and never sets a reuse duration.
+- **How the code stays correct if the assumption is wrong:** if the OS ever
+  did bridge a grant across contexts, the gate would admit only after the OS
+  itself vouched for device-owner presence — weaker friction, never a
+  Sentinel fail-open; the decision, audit, and policy path are unchanged.
+- **Tests:** `DeviceAuthenticatorTests.freshContextPerRequest`.
+- **Device checklist:**
+  - [ ] Two back-to-back `.authenticate` gates on hardware: confirm the
+        second prompts again (no grant reuse).
+
+---
+
+## 10. Foundation Models server-model / profile / lifecycle surface is version-scoped
+
+**Assumption (version-scoped — this entry is the reason the drift check
+exists):** under the iOS **26.x** SDKs, FoundationModels cannot itself
+escalate a session to a server model and exposes no "Dynamic Profile"/stage
+lifecycle, no handoff hook, and no server-model or Private Cloud Compute type
+— model selection happens once, at `LanguageModelSession(model:…)` creation.
+That finding was DOCUMENTED-true when recorded (iOS 26.5 interface, verified
+2026-08) and it is **no longer the whole story**: the iOS **27.0 beta 4**
+interface (Xcode 27 beta 4, verified 2026-08-09) ships exactly this surface —
+`LanguageModelSession.DynamicProfile` (a result-builder profile with
+`.model(_:)` switching and `historyTransform` / `onPrompt` / `onResponse` /
+`onReasoning` / `onToolCall` / `onToolOutput` / `onActivate` / `onDeactivate`
+modifiers), the `LanguageModel` + `LanguageModelExecutor` protocols, and
+`PrivateCloudComputeLanguageModel`. The 26.x absence claim survives only as
+history; the machine claims below watch the 27.0 presence.
+
+- **Confidence:** DOCUMENTED — by both SDKs' own swiftinterfaces, which are
+  compiler-enforced API contracts. What the 27.0 **beta** surface implies
+  about the 27.0 **release** is INFERRED (betas move); the claims below are
+  scoped `since-sdk: 27.0` so CI re-verifies them the day its toolchain
+  reaches 27.
+- **Where the code touches it:** `SentinelFM/ModelHandoffBoundary.swift`
+  (built in **configuration-level mode**: it gates the HOST'S own transport
+  call — under 26.x because there was no interception point at all, and
+  still under 27, because the new `onPrompt`/`onToolCall` profile modifiers
+  are throwing **observers**, not verdict-returning decision hooks; see
+  entry 12) and `SentinelFM/SessionStaging.swift` (stage taint inheritance
+  is an EXPLICIT call — `DynamicProfile.onActivate`/`onDeactivate` are the
+  first real lifecycle events to hang it on, an adapter that can only be
+  built and compile-verified against the 27 SDK).
+- **How the code stays correct across the change:** the 26.x design never
+  depended on the absence — `requiresOnDeviceOnly` preempts at creation
+  time, which still holds when a `DynamicProfile` can swap in
+  `PrivateCloudComputeLanguageModel` mid-session **only if the host also
+  keeps that model out of its profiles**; THREAT_MODEL.md's model-handoff
+  section states this as the adopter's obligation. The 27 model-slot
+  decorator (`SentinelGuardedModel`, entry 13) now gates the EXECUTOR seam —
+  every generation request of a model the host routes through the wrapper;
+  profile-level enforcement over models the host composes OUTSIDE the
+  wrapper remains roadmap, not a silent claim.
+- **Tests:** `ModelHandoffGateTests`, `SessionStagingTests` (both
+  SDK-independent), plus the sdk-check claims below in CI.
+- **Device checklist:**
+  - [ ] When Xcode 27 final ships: re-run
+        `Scripts/check-platform-assumptions.py`, confirm the beta-4 surface
+        below survived to release, and update `verified-sdk` on each claim.
+
+```sdk-check
+claim: fm-dynamic-profile-present-since-27
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: protocol DynamicProfile\b
+match: func historyTransform
+match: func onToolCall
+```
+
+```sdk-check
+claim: fm-language-model-executor-present-since-27
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: public protocol LanguageModel\b
+regex: public protocol LanguageModelExecutor\b
+```
+
+```sdk-check
+claim: fm-private-cloud-compute-model-present-since-27
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: class PrivateCloudComputeLanguageModel\b
+```
+
+---
+
+## 11. `SystemLanguageModel.tokenCount(for:)` is the platform's own tokenizer
+
+**Assumption:** the token counts returned by
+`SystemLanguageModel.tokenCount(for:)` (iOS 26.4+) are produced by the same
+tokenizer the on-device model uses, are deterministic for a given text on a
+given device and model-asset version, and are therefore the correct
+deterministic input for a token-denominated budget.
+
+- **Confidence:** the API's existence and shape are DOCUMENTED (present in
+  the iOS 26.5 swiftinterface, `@available(iOS 26.4, …)`, five overloads,
+  plus `contextSize`). That the count is stable across OS or model-asset
+  updates is INFERRED-FALSE — assume it is NOT stable across updates; the
+  tokenizer belongs to the platform.
+- **Where the code touches it:** `SentinelFM/TokenBudget.swift` —
+  `SystemLanguageModelTokenCounter` wraps the API behind the `TokenCounting`
+  seam; `TokenBudgetLedger` enforces caps against whatever count the
+  platform returns at admission time.
+- **How the code stays correct if the assumption is wrong:** a drifted count
+  is still the count the model would actually incur at that moment, so the
+  budget remains a true bound on admitted cost; a counting call that throws
+  DENIES (fail closed, never estimated); on an OS without the API the
+  counter cannot be constructed at all and Assurance SENT011 makes the
+  unenforceable declaration loud.
+- **Tests:** `TokenBudgetTests` (throwing/negative counters deny; verdicts
+  deterministic; saturation permanent), `AssuranceTokenBudgetTests`
+  (SENT011 fires exactly when a budget has no backing counter).
+- **Device checklist:**
+  - [ ] On an iOS 26.4+ device, count the same prompt twice and across a
+        relaunch; confirm determinism within one model-asset version.
+
+```sdk-check
+claim: fm-token-count-api-present
+module: FoundationModels
+platform: ios
+verified-sdk: 26.5
+expect: present
+match: func tokenCount(for prompt: some PromptRepresentable) async throws
+match: @available(iOS 26.4, macOS 26.4, visionOS 26.4, *)
+regex: var contextSize: Swift(\.|::)Int
+```
+
+---
+
+## 12. iOS 27 system-supplied tools and the runtime instruction channel
+
+**Assumption (established 2026-08-09 against the iOS 27.0 beta 4
+swiftinterfaces; every claim below is machine-checked):**
+
+1. Apple ships **system-supplied Foundation Models tools whose output
+   originates outside the app**: `SpotlightSearchTool` (cross-import overlay
+   `_CoreSpotlight_FoundationModels`; RAG over the Spotlight index and
+   file sources, returning items/tables/text into the model's context) and
+   `OCRTool` / `BarcodeReaderTool` (overlay `_Vision_FoundationModels`;
+   text extracted from images and barcode payloads). All are iOS 27.0+.
+2. The **runtime instruction channel** is `DynamicInstructions` (a
+   result-builder protocol — instructions and tools composed at runtime,
+   including conditionally) plus `LanguageModelSession.DynamicProfile`
+   (conditional profile switching with `onActivate` / `onDeactivate`
+   observers). Instruction sets CAN therefore appear and disappear
+   mid-session as host state changes.
+3. The **`Skill` type and its `allowsDeactivation` flag are not in the SDK
+   frameworks** — every framework swiftinterface was swept and neither name
+   appears. They DO ship, however, outside the SDK: Apple's separate
+   `apple/foundation-models-utilities` SwiftPM package ("emerging and
+   experimental patterns") defines `Skill(…, allowsDeactivation: true)`,
+   under which **the model may issue a tool call that removes the skill's
+   instructions from the transcript**. These are two distinct search spaces.
+   The `fm-skills-api-absent` claim below watches only the FoundationModels
+   SDK framework module and fires if the API ever migrates INTO it; the
+   package surface — which this tool cannot see, because it reads SDK
+   swiftinterfaces, not SwiftPM checkouts — is the MANUAL entry §12a.
+   `InstructionChannel` models exactly this channel; its own header carries
+   the honest limit that package-mediated deactivation runs through the
+   framework's tool path and is invisible to the channel unless the host
+   routes that tool call through Sentinel.
+4. There is **no per-call tool decision hook**: `onToolCall` exists but is a
+   throwing **observer** — `(Transcript.ToolCall) async throws -> Void`,
+   no verdict type, no allow/deny/confirm return. Whether a thrown error
+   cancels the observed call or the turn is UNDOCUMENTED (INFERRED: treat a
+   throw as best-effort disruption, never as a guarantee). The machine claim
+   checks absence of the enumerated verdict-hook spellings, not a universal
+   proof.
+5. `GenerationOptions.ToolCallingMode` exists with **exactly three** coarse
+   modes — `allowed`, `required`, `disallowed` — a per-REQUEST knob, not a
+   per-call gate. The "exactly" is machine-checked by a negative-lookahead
+   claim that fails if a fourth mode ever ships.
+
+- **Confidence:** DOCUMENTED (swiftinterface) for every presence/absence
+  above, under **beta 4** — what survives to the 27.0 release is INFERRED,
+  which is precisely why these claims are in CI rather than in prose alone.
+- **Where the code touches it:** `Sentinel/Core/SystemSurfaceIngestion.swift`
+  (system-tool output enters `.untrusted` with origin recorded — the P36 OCR
+  rule generalized to every system-shipped tool whose content originates
+  outside the app) and `SentinelFM/InstructionChannel.swift` (runtime-composed
+  instruction provenance, session taint, and deactivation gating — built
+  SDK-independent; the 27-only glue is roadmap until the package can
+  compile-verify against a 27 SDK).
+- **How the code stays correct if the beta surface changes:** nothing at
+  runtime branches on these APIs existing — the labels and gates are
+  Sentinel-owned seams the host calls. If Apple renames or removes the
+  surface, the sdk-check claims go red and this entry gets re-verified; the
+  shipped behavior needs no edit (maintenance rule 4).
+- **Tests:** `SystemSurfaceIngestionTests` (system-tool labels),
+  `InstructionChannelTests` (provenance, taint, deactivation gate), and the
+  claims below in CI.
+- **Device checklist:**
+  - [ ] When Xcode 27 final ships: re-verify all claims below, bump each
+        `verified-sdk`, and build the 27-gated adapter glue against the
+        released interface.
+
+```sdk-check
+claim: spotlight-search-tool-present-since-27
+module: _CoreSpotlight_FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+match: struct SpotlightSearchTool
+match: struct CoreSpotlightSource
+match: struct FileSource
+```
+
+```sdk-check
+claim: vision-system-tools-present-since-27
+module: _Vision_FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+match: struct OCRTool
+match: struct BarcodeReaderTool
+```
+
+```sdk-check
+claim: fm-dynamic-instructions-present-since-27
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: protocol DynamicInstructions\b
+match: func onActivate
+match: func onDeactivate
+```
+
+# SCOPE: this watches the FoundationModels SDK framework module ONLY. The
+# Skills API (Skill, allowsDeactivation) ships in the apple/foundation-models-
+# utilities SwiftPM package — a separate search space this tool cannot read
+# (see §12a, manual). This claim fires if the API ever migrates into the SDK.
+```sdk-check
+claim: fm-skills-api-absent
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+expect: absent
+regex: \bSkill\b
+match: allowsDeactivation
+```
+
+```sdk-check
+claim: fm-no-per-call-tool-decision-hook
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+expect: absent
+match: ToolCallDecision
+match: ToolInvocationDecision
+match: ToolCallApproval
+match: shouldInvokeTool
+match: willInvokeTool
+match: shouldCallTool
+```
+
+```sdk-check
+claim: fm-tool-calling-mode-exactly-three-modes
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+match: struct ToolCallingMode
+regex: static let allowed: [^\n]*ToolCallingMode\n
+regex: static let required: [^\n]*ToolCallingMode\n
+regex: static let disallowed: [^\n]*ToolCallingMode\n
+```
+
+```sdk-check
+claim: fm-tool-calling-mode-no-fourth-mode
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: absent
+regex: static let (?!(?:allowed|required|disallowed):)\w+: [^\n]*\.ToolCallingMode\n
+```
+
+---
+
+## 12a. The Skills API ships in a SwiftPM package, not the SDK
+
+**Assumption (established 2026-08-09; MANUAL — no swiftinterface form):**
+Apple's `apple/foundation-models-utilities` SwiftPM package
+("emerging and experimental patterns for building with the Foundation Models
+framework") defines a `Skill` type with an `allowsDeactivation:` parameter.
+With `allowsDeactivation: true`, **the model may issue a tool call that removes
+the skill's instruction content from the transcript** — deactivation is a
+first-class, model-initiated operation, the mirror image of injection this
+boundary is built for.
+
+- **Why this is here and not a machine claim:** the package is a source
+  checkout an adopter adds as a dependency, not a framework in the SDK. The
+  drift check reads SDK swiftinterfaces (§ preamble) and cannot watch a SwiftPM
+  package, so this entry is deliberately MANUAL — counted and named by the tool
+  as unverified, never folded into a green run. A package-checking mode is
+  noted as possible future tooling, not built (it would be new surface).
+- **Confidence:** DOCUMENTED against the package's public README/sources as of
+  2026-08-09; the package is explicitly experimental and its API may change.
+- **Where the code touches it:** `SentinelFM/InstructionChannel.swift`. The
+  channel models exactly this instruction/deactivation channel deterministically
+  (provenance-gated install, session taint, deactivation gate). **Honest limit:**
+  a `Skill(allowsDeactivation: true)` the model deactivates through the
+  package's own framework-mediated tool path is invisible to `InstructionChannel`
+  unless the adopter routes that deactivation through it (or gates the
+  underlying tool call via `ToolCallGate`). This is the same
+  configuration-level standing as `ModelHandoffBoundary`, and the same class as
+  ASSUMPTIONS.md B12 (a host that never asks the channel, as opposed to one that
+  ignores its verdict).
+- **Device checklist:**
+  - [ ] Re-check the package on each Foundation Models release: confirm the
+        `Skill`/`allowsDeactivation` shape, and whether the API has migrated
+        into the SDK framework (at which point `fm-skills-api-absent` fires and
+        this entry is replaced by a machine claim).
+
+---
+
+## 12b. History-compaction modifiers ship in a SwiftPM package, not the SDK
+
+**Assumption (established 2026-08-10; MANUAL — no swiftinterface form):**
+Apple's `apple/foundation-models-utilities` SwiftPM package defines three
+transcript-compaction modifiers on `LanguageModelSession.DynamicProfile`.
+Verified against the package **sources** at commit `376ca60` (2026-07-10),
+not its README:
+
+- `func droppingCompletedToolCalls() -> some DynamicProfile` — removes
+  completed tool-call / tool-output entries, keeping the most recent
+  exchange and all non-tool entries.
+- `func rollingWindow(entries: Int) -> some DynamicProfile` (and
+  `rollingWindow(size: RollingWindowSize)`) — keeps only the most recent
+  entries (`history = history.suffix(n)`).
+- `func summarizeHistory<Model: LanguageModel>(entryThreshold: Int, model:
+  Model, instructions: Instructions? = nil, summaryPostamble: String? = nil)
+  -> some DynamicProfile` — when `history.count > entryThreshold`, runs a
+  **secondary `LanguageModelSession` on `model`** over the rendered chat log
+  and **replaces the entire history** with a single `.prompt` entry: a
+  `Transcript.TextSegment` holding `"Summary of the conversation so far:\n…"`
+  prepended to the current prompt's own segments.
+
+Load-bearing facts, and where the brief and the package disagree:
+
+- **The trigger is an ENTRY COUNT, not a token count.** The source guards on
+  `history.count > entryThreshold` (parameter name `entryThreshold:`, not
+  `threshold:`). The package's own **README** says summarization "runs only
+  if the rolling window of 10 entries exceeds **5000 tokens**" — a claim the
+  code does not implement. This README-vs-source mismatch is itself evidence
+  the package is unstable ("emerging and experimental patterns"); we mirror
+  the CODE. The entry-count trigger is what makes the V-S3 manipulation cheap
+  (induce tool calls / pad turns to cross the count), and why Sentinel's
+  carry-forward is unconditional.
+- **Composition is outside-in**, summarization typically innermost (applied
+  last): `.summarizeHistory(…).rollingWindow(entries:).droppingCompletedToolCalls()`.
+- **The summary is provenance-erasing by construction** — model output that
+  replaces history and is spliced into a `.prompt` entry, indistinguishable
+  from first-party text downstream. The default `summaryPostamble` even
+  instructs the downstream model NOT to reference the summary's existence.
+
+- **Why this is here and not a machine claim:** like §12a, the package is a
+  source checkout an adopter adds as a dependency, not a framework in the SDK,
+  so the drift check (which reads SDK swiftinterfaces) cannot watch it. MANUAL,
+  counted-but-unverified by the tool. (`DynamicProfile` ITSELF is SDK-27 and
+  IS machine-watched — see `fm-dynamic-instructions-present-since-27` in §12;
+  the compaction modifiers that extend it are the package's addition.)
+- **Confidence:** DOCUMENTED against the package sources as of 2026-08-10; the
+  package is explicitly experimental and its API may change.
+- **Where the code touches it:** `SentinelFM/CompactionBoundary.swift` models
+  the taint carry-forward deterministically — Sentinel has NO dependency on the
+  package, mirrors no modifier at runtime, and provides only the seam the host
+  calls (`ingestSummary` / `recordCompaction`). **Honest limit:** a host that
+  compacts WITHOUT calling those seams, or rebuilds a new session from a
+  compacted transcript with a fresh `ModelSessionTaint`, is invisible to
+  Sentinel unless it keeps one taint object across compaction (and stages any
+  follow-on session via `ModelSessionTaint.stage(inheriting:)`). Assurance
+  SENT017 is the declared-profile heuristic that flags the omission; the
+  configuration-level standing is the same as §12a and ASSUMPTIONS.md B12.
+- **Device checklist:**
+  - [ ] Re-check the package on each Foundation Models release: confirm the
+        three modifier signatures and the summarization trigger/replacement
+        shape, and whether the README's token-threshold claim ever becomes
+        true in code (it would change the V-S3 framing but not the
+        unconditional carry-forward rule).
+
+---
+
+## 13. The iOS 27 `LanguageModelExecutor` seam: what the model-slot decorator can and cannot see
+
+**Assumption (established 2026-08-09 against the iOS/macOS 27.0 beta
+swiftinterfaces; the machine-checkable parts are claimed below):** the
+`LanguageModel`/`LanguageModelExecutor` protocols are the first SDK seam
+where third-party code stands BETWEEN a `LanguageModelSession` and the model
+that serves it. `SentinelGuardedModel` (SentinelFM/GuardedLanguageModel.swift)
+is built on exactly these observations:
+
+1. **The executor sees the full request before the model does.**
+   `LanguageModelExecutorGenerationRequest` exposes the `transcript`, the
+   `enabledToolDefinitions`, the `schema`, `generationOptions`,
+   `contextOptions`, and `metadata` — so outbound screening at this seam
+   covers everything the request would carry off-device, including tool
+   descriptions and schema text.
+2. **The response channel is WRITE-ONLY.**
+   `LanguageModelExecutorGenerationChannel`'s `Event` and every `Action`
+   type expose static constructors and NO public readers (empty public
+   struct bodies — the presence claim below pins those empty bodies, so the
+   day Apple adds an accessor the claim fires and the decorator can be
+   UPGRADED to inspect the stream). Until then, streamed output cannot be
+   inspected in the turn that produces it; it is scanned when it reappears
+   in the NEXT request's transcript, and a final turn's output never does.
+   The enumerated-spelling absence claim is that — enumerated — not a
+   universal proof.
+3. **A custom model plugs into the ordinary session entry point**
+   (`LanguageModelSession(model: some LanguageModel, …)`), which is what
+   makes a decorator a drop-in rather than a parallel API.
+4. **The tool-call loop is assumed to route back through the executor**:
+   the executor emits tool-call events; the session executes tools and (this
+   is the assumption) issues a fresh `respond` whose transcript carries the
+   tool outputs. INFERRED — the swiftinterface shows no counter-evidence and
+   the executor is the only path to the model, but the loop's mechanics are
+   runtime behavior an interface cannot prove.
+5. **Context sizes are RUNTIME values, not interface constants.**
+   `SystemLanguageModel.contextSize` (dynamic since 27, with a literal
+   `return 4096` fallback compiled into the back-deployed accessor — pinned
+   below) and `PrivateCloudComputeLanguageModel.contextSize` (`async
+   throws`). The values observed on a 27.0 device — **8,192 on-device,
+   32,768 PCC** — are MAINTAINER-VERIFIED (2026-08-09, beta device), belong
+   to the platform, and may change with model assets. Nothing in Sentinel
+   hardcodes them: `TokenBudget` never estimated (it counts with the
+   platform tokenizer or refuses — a caller sizing a budget from the context
+   window should read `contextSize` at runtime), so there was no estimate to
+   fold these numbers into.
+
+- **Confidence:** DOCUMENTED (swiftinterface) for 1–3 and the 4096 fallback
+  in 5; INFERRED for 4; MAINTAINER-VERIFIED device observations for the
+  concrete numbers in 5. All beta-scoped: what survives to the 27.0 release
+  is re-verified by CI the day the toolchain updates.
+- **Where the code touches it:** `SentinelFM/GuardedLanguageModel.swift`
+  (the decorator + request rendering; compile-gated on
+  `canImport(_CoreSpotlight_FoundationModels)` as the SDK-27 discriminator —
+  `canImport(FoundationModels)` alone is true from SDK 26 and would break
+  26.x builds; the overlay's presence is machine-watched by
+  `spotlight-search-tool-present-since-27`),
+  `SentinelFM/GuardedModelBoundary.swift` (every decision, SDK-independent),
+  `SentinelFM/ToolCallingPosture.swift` (the `ToolCallingMode` kill-switch
+  rule; the mode's exactly-three-modes shape is §12's claim).
+- **How the code stays correct if an assumption breaks:** the decorator adds
+  screening only — if the loop bypasses the executor (4 wrong), tool-output
+  scanning degrades to whatever the next observed request carries, and
+  `GuardedTool` remains the per-call gate either way; if the channel gains
+  readers (2 changes), the pinned empty-body claim fires and inbound
+  inspection becomes possible work, with nothing shipped today invalidated.
+- **Tests:** `GuardedModelBoundaryTests` (M1–M11; M7 pins the write-only
+  streaming gap as observable behavior), `GuardedLanguageModelTests`
+  (conformance + rendering, compile-gated), `ToolCallEquivalenceTests`.
+- **Device checklist:**
+  - [ ] On an iOS/macOS 27 device: drive a `SentinelGuardedModel`-wrapped
+        session with a tool-calling turn and confirm each loop iteration
+        arrives as a fresh executor `respond` whose transcript carries the
+        prior tool output (assumption 4).
+  - [ ] Re-read `SystemLanguageModel.contextSize` and the PCC
+        `contextSize` on each OS/model-asset update; update the observed
+        numbers above if they moved.
+
+```sdk-check
+claim: fm-executor-request-carries-full-context
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: public struct LanguageModelExecutorGenerationRequest : Swift(\.|::)Sendable \{
+regex: public var transcript: FoundationModels(\.|::)Transcript\n
+match: public var enabledToolDefinitions:
+match: public var generationOptions:
+match: public var contextOptions:
+```
+
+```sdk-check
+claim: fm-executor-channel-write-only
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+# The EMPTY public bodies of Event and Action are the claim: constructors
+# live in extensions as static funcs; readers would appear as members or
+# `public var` accessors and break these exact shapes. If this fires, the
+# stream may have become inspectable — re-verify §13.2 and consider
+# upgrading the decorator, do not just re-pin.
+regex: public struct Event : Swift(\.|::)Sendable \{\n  \}
+regex: public struct Action : Swift(\.|::)Sendable \{\n  \}
+```
+
+```sdk-check
+claim: fm-executor-channel-no-reader-spellings
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: absent
+# Enumerated reader spellings, not a universal proof (same standing as
+# fm-no-per-call-tool-decision-hook): an Event enum with switchable cases,
+# or var accessors added to Event via extension.
+regex: public enum Event
+regex: Event \{\n  public var
+```
+
+```sdk-check
+claim: fm-session-accepts-custom-language-model
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: init\(model: some LanguageModel
+regex: func respond\(to request: FoundationModels(\.|::)LanguageModelExecutorGenerationRequest
+regex: func prewarm\(model: Self\.Model, transcript:
+```
+
+```sdk-check
+claim: fm-context-size-dynamic-with-4096-fallback
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+expect: present
+# The pre-27 fallback literal compiled into the back-deployed accessor —
+# the one context-size fact the interface can prove. The live 27 values
+# (8,192 on-device / 32,768 PCC) are runtime observations; see the entry.
+regex: var contextSize: Swift(\.|::)Int
+match: return 4096
+```
+
+---
+
+## 14. App Intents authentication, confirmation, and the (absent) schema risk metadata
+
+**Assumptions** (all verified under SDK 27.0; each is the load-bearing fact
+behind the App Intents gate integration):
+
+1. **`IntentAuthenticationPolicy` has exactly three cases** —
+   `.alwaysAllowed`, `.requiresAuthentication`,
+   `.requiresLocalDeviceAuthentication` — and `authenticationPolicy` is a
+   **static declaration-time property** of the intent type, not a runtime
+   knob: Sentinel can read it and lint over it, but cannot set or change it
+   for an intent at decision time.
+2. **The default is `.alwaysAllowed`, which runs "at any time, including when
+   the device is locked"** (the SDK 27.0 swiftdoc doc-comment states both the
+   default and the locked-device semantics verbatim). An intent that declares
+   nothing is therefore invocable on a locked device — the premise of the
+   SENTA006 locked-device lint. `.requiresAuthentication` is satisfiable by
+   ANY unlocked device in a cross-device invocation (the doc-comment's
+   example: an intent started on an unlocked Apple Watch runs on a locked
+   iPhone with no further prompt); only `.requiresLocalDeviceAuthentication`
+   requires unlocking the device that runs the intent.
+3. **Risk-based confirmation is `requestConfirmation(conditions:actionName:dialog:)`**
+   (plus snippet variants; the pre-conditions forms are deprecated toward
+   them), and `ConfirmationConditions` carries exactly **one** public
+   condition, `.lowConfidenceSource` (iOS 18+). The conditions form exists to
+   let the SYSTEM decide the dialog is unnecessary when no condition applies
+   — so a **Sentinel-demanded** confirmation must map to the UNCONDITIONAL
+   `requestConfirmation()` form only; mapping it to the conditions form would
+   hand the skip decision to code outside the gate
+   (`IntentControlMapping` pins this).
+4. **AppIntents 27.0 ships NO schema-derived risk metadata.** No
+   risk/destructiveness field exists on intents, schemas, or entities for an
+   app to override in any direction; the only `destructive` spellings in the
+   module are UI styles (`ConfirmationActionName.custom(destructive:)`,
+   `IntentChoiceOption.Style.destructive`). "Schema-derived risk, overridable
+   only stricter" is not a shipping surface — risk comes from what the
+   developer declares (`IntentSchemaDefaults`, Sentinel capabilities), which
+   is exactly Principle 4's territory.
+
+- **Confidence:** the API shapes (1, 3, 4) are DOCUMENTED in the strongest
+  sense — machine-checked against the shipped swiftinterface by the
+  `sdk-check` blocks below. The default value and the locked-device/
+  cross-device semantics (2) live in swiftdoc prose and runtime behavior, not
+  the interface: the default is pinned by an **executable check**
+  (`SentinelFMTests/AppIntentsSchemaDefaultsTests`, which evaluates the
+  shipped default getter and fails if it ever stops being `.alwaysAllowed`),
+  and the locked-device semantics remain DOCUMENTED-only (a doc-comment is a
+  claim about system behavior this package cannot execute in CI).
+- **Where the code touches it:** `SentinelFM/AppIntentsBridge.swift`
+  (`IntentSchemaDefaults(reading:)`, `IntentControlMapping`),
+  `SentinelFM/IntentParameterBoundary.swift` (parameter ingestion),
+  `SentinelAuditCore` (SENTA006/SENTA007 locked-device lint),
+  `SentinelDetect/Assurance.swift` (SENT015/SENT016 schema alignment).
+- **How the code stays correct if the assumption is wrong:** a fourth
+  `IntentAuthenticationPolicy` case already maps to "requires authentication"
+  via `@unknown default` (fail closed); if Apple changes the default to
+  something stricter, the executable pin fails and the lint premise is
+  RE-EXAMINED — the lint would then over-warn (annoying, safe), never
+  under-warn; if Apple ships real schema risk metadata, the absence block
+  goes red and `IntentSchemaDefaults` gains a reader for it (stricter-only,
+  like `authenticationPolicy` today).
+- **Tests:** `AppIntentsSchemaDefaultsTests` (default-value pin, behind
+  `canImport(AppIntents)`), `AuditRuleTests` (SENTA006/007),
+  `AssuranceSchemaAlignmentTests` (SENT015/016), `IntentControlMappingTests`
+  (Sentinel-demanded confirm never maps to the conditions form).
+- **Device checklist:**
+  - [ ] On a locked iPhone, invoke a destructive test intent declaring
+        nothing: confirm it runs (default `.alwaysAllowed` behavior).
+  - [ ] Same intent with `.requiresLocalDeviceAuthentication`: confirm
+        Siri demands unlock on the invoked device itself.
+  - [ ] `requestConfirmation(conditions: [.lowConfidenceSource])` from a
+        direct in-app invocation: confirm the system may skip the dialog
+        (the reason Sentinel-demanded confirmations must not use it).
+
+```sdk-check
+claim: appintents-authentication-policy-exactly-three-cases
+module: AppIntents
+platform: ios
+verified-sdk: 27.0
+expect: present
+# Pins the enum BODY: three cases in declaration order, immediately followed
+# by a non-case member — a fourth case would break the regex, not just add.
+regex: public enum IntentAuthenticationPolicy : Swift(\.|::)Sendable \{\n  case alwaysAllowed\n  case requiresAuthentication\n  case requiresLocalDeviceAuthentication\n  public static func
+regex: static var authenticationPolicy: AppIntents(\.|::)IntentAuthenticationPolicy \{ get \}
+```
+
+```sdk-check
+claim: appintents-risk-based-confirmation-surface
+module: AppIntents
+platform: ios
+verified-sdk: 27.0
+expect: present
+# The unconditional form (what a Sentinel-demanded confirmation maps to) and
+# the conditions form (what the system may skip) both ship.
+regex: public func requestConfirmation\(\) async throws
+regex: public func requestConfirmation\(conditions: AppIntents(\.|::)ConfirmationConditions = \[\], actionName: AppIntents(\.|::)ConfirmationActionName = \.`continue`, dialog: AppIntents(\.|::)IntentDialog\) async throws
+regex: public struct ConfirmationConditions : Swift(\.|::)OptionSet, Swift(\.|::)Sendable
+regex: public static let lowConfidenceSource: AppIntents(\.|::)ConfirmationConditions
+```
+
+```sdk-check
+claim: appintents-confirmation-conditions-single-condition
+module: AppIntents
+platform: ios
+verified-sdk: 27.0
+expect: absent
+# No second ConfirmationConditions member: a new condition (e.g. a
+# risk-derived one) would surface here and this entry gets re-examined.
+regex: public static let (?!lowConfidenceSource)\w+: AppIntents(\.|::)ConfirmationConditions
+```
+
+```sdk-check
+claim: appintents-no-schema-risk-metadata
+module: AppIntents
+platform: ios
+verified-sdk: 27.0
+expect: absent
+# Enumerated candidate spellings, not a universal proof (same standing as
+# fm-no-per-call-tool-decision-hook). Deliberately NOT a bare `destructive`:
+# that word legitimately appears as a UI style on ConfirmationActionName
+# and IntentChoiceOption.Style.
+# THE UPGRADE TRIGGER (same pattern as fm-executor-channel-write-only): the
+# schema-alignment checks (SENT015/SENT016) key on authenticationPolicy
+# because it is the ONLY risk-relevant signal an intent's declaration
+# carries today. If Apple ships real schema risk metadata, this claim goes
+# red, and the alignment checks get upgraded to read it — stricter-only,
+# like IntentSchemaDefaults(reading:) reads authenticationPolicy.
+match: riskLevel
+match: RiskLevel
+match: riskMetadata
+match: RiskMetadata
+match: schemaRisk
+match: SchemaRisk
+match: isDestructive
+match: destructiveHint
+match: DestructiveHint
+```
+
+---
+
+## Availability / OS-version guard audit
+
+Conclusion: **no new `#available` guards were needed.** Every platform seam
+is already bounded by a compile-time guard that is itself the correct
+availability boundary:
+
+| Seam | Guard |
+|---|---|
+| App Intents / Foundation Models glue | `#if canImport(...)` + `@available(iOS 16+/26+)` on the extensions that read SDK types; `IntentSchemaDefaults(reading:)` maps `@unknown default` authentication policies to **requires authentication** (fail closed on future enum cases) |
+| Foundation Models token counting | `#if canImport(FoundationModels)` + `@available(iOS 26.4, macOS 26.4, visionOS 26.4, *)` on `SystemLanguageModelTokenCounter` only — the ledger logic is cross-platform; below 26.4 the counter cannot be constructed and SENT011 warns |
+| LocalAuthentication | `#if canImport(LocalAuthentication)`; no error-code branches to drift across OS versions |
+| Data Protection file classes | `#if os(iOS) \|\| os(watchOS) \|\| os(tvOS) \|\| os(visionOS)` |
+| Secure Enclave | `#if canImport(CryptoKit) && canImport(Security)` + `#if targetEnvironment(simulator)` |
+| Keychain (`kSecUseDataProtectionKeychain`) | within package minimums (iOS 17+/macOS 14+) |
+
+The package's platform floor (iOS 17 / macOS 14 / visionOS 1 / watchOS 10)
+already exceeds every API introduction used. Behavioral (non-API) drift
+across OS versions is exactly what the total, code-agnostic failure
+reductions above are for — that is the defense, not version branching.
+
+## Maintenance rule
+
+When adding code that touches a platform behavior: (1) classify it here,
+(2) never branch on an exact error value where a class of failures is
+possible unless the unknown case takes the stricter path, (3) add a
+generic-failure test to `PlatformAssumptionTests` (or the layer's own
+suite), and (4) if a documented claim later turns out wrong, the code must
+already have been correct — only this file and the comments should need the
+edit.

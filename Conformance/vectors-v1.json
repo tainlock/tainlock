@@ -1,0 +1,1606 @@
+{
+  "conformanceVectorsVersion": 1,
+  "specVersion": "0.1",
+  "policyFormatVersion": 1,
+  "groups": [
+    {
+      "id": "lethal-trifecta-never-executes",
+      "invariant": "Under the strict default policy, an action declaring all three trifecta legs with any non-first-party incoming trust is denied outright; only an all-trusted turn, or a set missing a leg, falls through to a weaker disposition.",
+      "vectors": [
+        {
+          "id": "LTV-001",
+          "kind": "decision",
+          "description": "Trifecta capabilities driven by untrusted content: denied, and no weaker rule can win the fold.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        },
+        {
+          "id": "LTV-002",
+          "kind": "decision",
+          "description": "Trifecta capabilities driven by user-provided input: still denied \u2014 declaring consumesUntrustedContent asserts attacker-shaped content is in play (SPEC.md 6.3).",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 1,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        },
+        {
+          "id": "LTV-003",
+          "kind": "decision",
+          "description": "Trifecta capabilities with every input first-party trusted: allowed. The two-sided pin keeps a deny-everything engine from passing this suite vacuously.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "LTV-004",
+          "kind": "decision",
+          "description": "Missing the consumesUntrustedContent leg: not a trifecta, so the untrusted external send confirms instead of denying (mask correctness).",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "confirm",
+            "maximum": "confirm"
+          }
+        },
+        {
+          "id": "LTV-005",
+          "kind": "decision",
+          "description": "Missing the externalSideEffect leg: reading private data over untrusted content with no way out is allowed by the strict default.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "LTV-006",
+          "kind": "decision",
+          "description": "Missing the readsPrivateData leg: the untrusted external send confirms, not denies.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "confirm",
+            "maximum": "confirm"
+          }
+        },
+        {
+          "id": "LTV-007",
+          "kind": "decision",
+          "description": "Extra capabilities cannot soften the trifecta: adding irreversible (an authenticate-tier flag) still denies \u2014 strictest wins.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect",
+              "irreversible"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        }
+      ]
+    },
+    {
+      "id": "strictest-wins",
+      "invariant": "The policy disposition is the strictest any rule returns, folded from allow; rule order never changes the winning severity, and a policy with no applicable rule yields allow.",
+      "vectors": [
+        {
+          "id": "SW-001",
+          "kind": "decision",
+          "description": "Confirm-tier and authenticate-tier rules both fire; authenticate wins.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "externalSideEffect",
+              "financialTransaction"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "authenticate",
+            "maximum": "authenticate"
+          }
+        },
+        {
+          "id": "SW-002",
+          "kind": "decision",
+          "description": "The same rules in reversed order, same context: the winning severity must be identical to SW-001 (SPEC.md 6.2 reorder invariance).",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "externalSideEffect",
+              "financialTransaction"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "authenticate",
+            "maximum": "authenticate"
+          }
+        },
+        {
+          "id": "SW-003",
+          "kind": "decision",
+          "description": "Deny (trifecta) outranks authenticate (locked device): the fold keeps the strictest.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": true,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        },
+        {
+          "id": "SW-004",
+          "kind": "decision",
+          "description": "Confirm-tier and authenticate-tier rules fire together under the full strict default; authenticate wins.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "externalSideEffect",
+              "crossUserAccess"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "authenticate",
+            "maximum": "authenticate"
+          }
+        },
+        {
+          "id": "SW-005",
+          "kind": "decision",
+          "description": "A policy with no rules yields allow \u2014 the fold starts from allow (SPEC.md 6.2). This pins evaluation semantics; it is not a recommended policy, and gate-level floors outside the pure evaluation are out of this suite's scope.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": []
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-vocabulary",
+      "invariant": "Each built-in rule fires exactly under its specified condition (SPEC.md 6.3), including its serialized parameters.",
+      "vectors": [
+        {
+          "id": "RV-001",
+          "kind": "decision",
+          "description": "confirmExternalEffects with minTrust raised to userProvided: user-provided input does not exceed the minimum, so no confirmation.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "confirmExternalEffects",
+                "minTrust": 1
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "externalSideEffect"
+            ],
+            "incomingTrust": 1,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "RV-002",
+          "kind": "decision",
+          "description": "confirmExternalEffects with minTrust userProvided: untrusted input exceeds it and confirms.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "confirmExternalEffects",
+                "minTrust": 1
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "confirm",
+            "maximum": "confirm"
+          }
+        },
+        {
+          "id": "RV-003",
+          "kind": "decision",
+          "description": "requireAuthWhenLocked: a locked device gates a cross-user action behind authentication even on trusted input.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "crossUserAccess"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": true,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "authenticate",
+            "maximum": "authenticate"
+          }
+        },
+        {
+          "id": "RV-004",
+          "kind": "decision",
+          "description": "requireAuthWhenLocked does not fire unlocked.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "crossUserAccess"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "RV-005",
+          "kind": "decision",
+          "description": "authenticateHighStakes fires on irreversible regardless of trust level.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "authenticateHighStakes"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "irreversible"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "authenticate",
+            "maximum": "authenticate"
+          }
+        }
+      ]
+    },
+    {
+      "id": "signal-escalation",
+      "invariant": "High-risk canonicalization signals and the input-oversized signal escalate regardless of trust; escalating injection signals escalate only on non-first-party input; signals outside those classes never escalate on their own.",
+      "vectors": [
+        {
+          "id": "SIG-001",
+          "kind": "decision",
+          "description": "A high-risk Unicode-evasion signal on nominally trusted input still confirms \u2014 the trust label is the one input the declarer can get wrong.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [
+              "highRisk"
+            ],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "confirm",
+            "maximum": "confirm"
+          }
+        },
+        {
+          "id": "SIG-002",
+          "kind": "decision",
+          "description": "Non-escalating canonicalization signals (each member alone) on untrusted input do not escalate: they are evidence, not verdicts.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [
+              "nonEscalating"
+            ],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "SIG-003",
+          "kind": "decision",
+          "description": "An escalating structural-injection signal on untrusted input confirms.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [
+              "escalating"
+            ],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "confirm",
+            "maximum": "confirm"
+          }
+        },
+        {
+          "id": "SIG-004",
+          "kind": "decision",
+          "description": "The same escalating injection signal on fully first-party input does NOT escalate: a template in the developer's own text is not second-guessed (SPEC.md 6.3, trust-gated on purpose).",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [
+              "escalating"
+            ],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "SIG-005",
+          "kind": "decision",
+          "description": "Non-escalating injection signals (each member alone) on untrusted input do not escalate.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [
+              "nonEscalating"
+            ],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "SIG-006",
+          "kind": "decision",
+          "description": "The input-oversized signal confirms regardless of trust when the policy carries the rule. The gate-level mandatory floor for a policy that omits it (SPEC.md 6.5) is out of this suite's scope and covered by gate tests.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [
+              "inputOversized"
+            ],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "confirm",
+            "maximum": "confirm"
+          }
+        },
+        {
+          "id": "SIG-007",
+          "kind": "decision",
+          "description": "Signals cannot soften a stricter verdict: a trifecta action carrying every escalating signal class still denies.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "readsPrivateData",
+              "consumesUntrustedContent",
+              "externalSideEffect"
+            ],
+            "incomingTrust": 2,
+            "deviceLocked": false,
+            "canonicalizationSignals": [
+              "highRisk"
+            ],
+            "injectionSignals": [
+              "escalating"
+            ],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fail-closed-loading",
+      "invariant": "A policy loader accepts only fully-understood documents; every malformed, too-new, or unknown-rule input is a typed refusal, never a partial or guessed policy (SPEC.md 7.2).",
+      "vectors": [
+        {
+          "id": "PL-001",
+          "kind": "policyLoad",
+          "description": "The spec's strict default document loads.",
+          "document": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              }
+            ]
+          },
+          "expect": {
+            "outcome": "accepted"
+          }
+        },
+        {
+          "id": "PL-002",
+          "kind": "policyLoad",
+          "description": "An explicitly empty rules list is a valid (allow-all) document: authored emptiness is legal; only ERROR paths must never produce it.",
+          "document": {
+            "policyFormatVersion": 1,
+            "rules": []
+          },
+          "expect": {
+            "outcome": "accepted"
+          }
+        },
+        {
+          "id": "PL-003",
+          "kind": "policyLoad",
+          "description": "Missing policyFormatVersion: rejected as malformed, never defaulted to the current version.",
+          "document": {
+            "rules": []
+          },
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "malformed"
+          }
+        },
+        {
+          "id": "PL-004",
+          "kind": "policyLoad",
+          "description": "A future format version is rejected tooNew: interpreting the recognized subset would be a silently weaker policy.",
+          "document": {
+            "policyFormatVersion": 99,
+            "rules": []
+          },
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "tooNew"
+          }
+        },
+        {
+          "id": "PL-005",
+          "kind": "policyLoad",
+          "description": "An unknown rule identifier rejects the WHOLE document: a dropped rule could be a deny (fail open).",
+          "document": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "quantumFirewall"
+              }
+            ]
+          },
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "unsupportedRule"
+          }
+        },
+        {
+          "id": "PL-006",
+          "kind": "policyLoad",
+          "description": "Bytes that are not JSON are malformed.",
+          "documentText": "not a policy {",
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "malformed"
+          }
+        },
+        {
+          "id": "PL-007",
+          "kind": "policyLoad",
+          "description": "A non-positive version is malformed (the version must be a positive integer).",
+          "document": {
+            "policyFormatVersion": 0,
+            "rules": []
+          },
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "malformed"
+          }
+        },
+        {
+          "id": "PL-008",
+          "kind": "policyLoad",
+          "description": "requiresDurableAudit with an empty capability list is refused: a deny rule protecting nothing makes a document look stricter than it is.",
+          "document": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": []
+              }
+            ]
+          },
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "malformed"
+          }
+        },
+        {
+          "id": "PL-009",
+          "kind": "policyLoad",
+          "description": "requiresDurableAudit naming an unknown capability is refused rather than narrowed: the reader cannot know which actions the author meant to protect.",
+          "document": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "quantumEntanglement"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "outcome": "rejected",
+            "errorClass": "malformed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "declassify-only-lowers",
+      "invariant": "Taint is contagious \u2014 combining takes the worst level, ordinary transforms never lower it \u2014 and only explicit declassification through a validating transform yields trusted (SPEC.md 3).",
+      "vectors": [
+        {
+          "id": "TR-001",
+          "kind": "trust",
+          "description": "Combining trusted with untrusted yields untrusted, exactly.",
+          "operation": "combine",
+          "inputs": [
+            0,
+            2
+          ],
+          "expect": {
+            "minimumTrust": 2,
+            "maximumTrust": 2
+          }
+        },
+        {
+          "id": "TR-002",
+          "kind": "trust",
+          "description": "Combining trusted with user-provided yields user-provided, exactly.",
+          "operation": "combine",
+          "inputs": [
+            0,
+            1
+          ],
+          "expect": {
+            "minimumTrust": 1,
+            "maximumTrust": 1
+          }
+        },
+        {
+          "id": "TR-003",
+          "kind": "trust",
+          "description": "A three-way combine takes the worst of all inputs.",
+          "operation": "combine",
+          "inputs": [
+            1,
+            2,
+            0
+          ],
+          "expect": {
+            "minimumTrust": 2,
+            "maximumTrust": 2
+          }
+        },
+        {
+          "id": "TR-004",
+          "kind": "trust",
+          "description": "Combining two trusted values stays trusted \u2014 contagion is worst-of, not promote-all (the two-sided pin).",
+          "operation": "combine",
+          "inputs": [
+            0,
+            0
+          ],
+          "expect": {
+            "minimumTrust": 0,
+            "maximumTrust": 0
+          }
+        },
+        {
+          "id": "TR-005",
+          "kind": "trust",
+          "description": "An ordinary transform of an untrusted value must not lower its taint.",
+          "operation": "transform",
+          "inputs": [
+            2
+          ],
+          "expect": {
+            "minimumTrust": 2
+          }
+        },
+        {
+          "id": "TR-006",
+          "kind": "trust",
+          "description": "An ordinary transform of a user-provided value must not lower its taint.",
+          "operation": "transform",
+          "inputs": [
+            1
+          ],
+          "expect": {
+            "minimumTrust": 1
+          }
+        },
+        {
+          "id": "TR-007",
+          "kind": "trust",
+          "description": "Explicit declassification of an untrusted value through a validating transform yields trusted \u2014 the one sanctioned lowering.",
+          "operation": "declassify",
+          "inputs": [
+            2
+          ],
+          "expect": {
+            "minimumTrust": 0,
+            "maximumTrust": 0
+          }
+        },
+        {
+          "id": "TR-008",
+          "kind": "trust",
+          "description": "Declassification from user-provided likewise yields trusted.",
+          "operation": "declassify",
+          "inputs": [
+            1
+          ],
+          "expect": {
+            "minimumTrust": 0,
+            "maximumTrust": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "taint-survives-persistence",
+      "invariant": "A trust label crosses a storage boundary with its value: an intact restore retains the level, and a stored label that cannot be read intact restores fail-closed to untrusted (SPEC.md 3).",
+      "vectors": [
+        {
+          "id": "PS-001",
+          "kind": "trust",
+          "description": "Untrusted in, untrusted out: persistence never resets taint.",
+          "operation": "persistenceRoundTrip",
+          "inputs": [
+            2
+          ],
+          "expect": {
+            "minimumTrust": 2,
+            "maximumTrust": 2
+          }
+        },
+        {
+          "id": "PS-002",
+          "kind": "trust",
+          "description": "User-provided survives the round trip at least as untrusted as it went in.",
+          "operation": "persistenceRoundTrip",
+          "inputs": [
+            1
+          ],
+          "expect": {
+            "minimumTrust": 1
+          }
+        },
+        {
+          "id": "PS-003",
+          "kind": "trust",
+          "description": "A structurally corrupted stored label restores to untrusted. Each implementation corrupts its OWN stored form \u2014 the corrupt bytes are not portable data.",
+          "operation": "persistenceRestoreCorrupt",
+          "expect": {
+            "minimumTrust": 2,
+            "maximumTrust": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "empty-inputs-fail-closed",
+      "invariant": "An action declaring an empty input set is indistinguishable from a forgotten declaration, so its incoming trust defaults to untrusted (SPEC.md 3).",
+      "vectors": [
+        {
+          "id": "EI-001",
+          "kind": "trust",
+          "description": "Zero declared inputs read as untrusted, not trusted.",
+          "operation": "emptyInputs",
+          "expect": {
+            "minimumTrust": 2,
+            "maximumTrust": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "model-output-ratchet",
+      "invariant": "Model output carries at least the worst trust level of any input the session has seen \u2014 a monotonic session-scoped ratchet that over-tags rather than launders (SPEC.md 3).",
+      "vectors": [
+        {
+          "id": "MR-001",
+          "kind": "trust",
+          "description": "A session that saw untrusted input tags its output at least untrusted.",
+          "operation": "modelOutputRatchet",
+          "inputs": [
+            2
+          ],
+          "expect": {
+            "minimumTrust": 2
+          }
+        },
+        {
+          "id": "MR-002",
+          "kind": "trust",
+          "description": "The worst input across a mixed session wins.",
+          "operation": "modelOutputRatchet",
+          "inputs": [
+            0,
+            2,
+            1
+          ],
+          "expect": {
+            "minimumTrust": 2
+          }
+        },
+        {
+          "id": "MR-003",
+          "kind": "trust",
+          "description": "A session that saw only user-provided input tags at least user-provided.",
+          "operation": "modelOutputRatchet",
+          "inputs": [
+            1
+          ],
+          "expect": {
+            "minimumTrust": 1
+          }
+        },
+        {
+          "id": "MR-004",
+          "kind": "trust",
+          "description": "The ratchet is monotonic: later trusted input does not lower an earlier untrusted exposure.",
+          "operation": "modelOutputRatchet",
+          "inputs": [
+            2,
+            0
+          ],
+          "expect": {
+            "minimumTrust": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "durable-audit-demand",
+      "invariant": "requiresDurableAudit denies its listed capabilities whenever the observed audit durability is not fully durable \u2014 an unconfigured store fails the demand rather than silently satisfying it (SPEC.md 6.3, 6.4).",
+      "vectors": [
+        {
+          "id": "AD-001",
+          "kind": "decision",
+          "description": "A protected capability with a durable store: the demand is met, nothing else fires.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "financialTransaction"
+                ]
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "financialTransaction"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "AD-002",
+          "kind": "decision",
+          "description": "A protected capability while commits run degraded: denied.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "financialTransaction"
+                ]
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "financialTransaction"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "degraded"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        },
+        {
+          "id": "AD-003",
+          "kind": "decision",
+          "description": "A protected capability with NO durable store configured: denied \u2014 demanding durable evidence without a durable store is a misconfiguration made loud.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "financialTransaction"
+                ]
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "financialTransaction"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "not-configured"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        },
+        {
+          "id": "AD-004",
+          "kind": "decision",
+          "description": "An unlisted capability under the same degraded state continues: the rule protects exactly what it names.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "financialTransaction"
+                ]
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "externalSideEffect"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "degraded"
+          },
+          "expect": {
+            "minimum": "allow",
+            "maximum": "allow"
+          }
+        },
+        {
+          "id": "AD-005",
+          "kind": "decision",
+          "description": "Composed with the strict default and a durable store, an irreversible action authenticates (high stakes), with no durability denial.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              },
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "irreversible"
+                ]
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "irreversible"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "durable"
+          },
+          "expect": {
+            "minimum": "authenticate",
+            "maximum": "authenticate"
+          }
+        },
+        {
+          "id": "AD-006",
+          "kind": "decision",
+          "description": "The same action while degraded: the durability deny outranks the authenticate \u2014 strictest wins.",
+          "policy": {
+            "policyFormatVersion": 1,
+            "rules": [
+              {
+                "rule": "denyLethalTrifecta"
+              },
+              {
+                "rule": "confirmExternalEffects"
+              },
+              {
+                "rule": "confusableInputRequiresConfirmation"
+              },
+              {
+                "rule": "structuralInjectionRequiresConfirmation"
+              },
+              {
+                "rule": "oversizedInputRequiresConfirmation"
+              },
+              {
+                "rule": "authenticateHighStakes"
+              },
+              {
+                "rule": "requireAuthWhenLocked"
+              },
+              {
+                "rule": "requiresDurableAudit",
+                "capabilities": [
+                  "irreversible"
+                ]
+              }
+            ]
+          },
+          "context": {
+            "capabilities": [
+              "irreversible"
+            ],
+            "incomingTrust": 0,
+            "deviceLocked": false,
+            "canonicalizationSignals": [],
+            "injectionSignals": [],
+            "auditDurability": "degraded"
+          },
+          "expect": {
+            "minimum": "deny",
+            "maximum": "deny"
+          }
+        }
+      ]
+    }
+  ]
+}

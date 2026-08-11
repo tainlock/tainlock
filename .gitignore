@@ -1,0 +1,45 @@
+.DS_Store
+.build/
+*.xcodeproj
+.swiftpm/
+DerivedData/
+
+# Local agent/harness state
+.claude/
+
+# Failing cases written by `swift run SentinelFuzz` (seed, target, oracle, and
+# the exact input bytes). Reproduction material for a single run, uploaded by
+# the CI `fuzz` job on failure — never committed. A case worth keeping becomes
+# a corpus case in SentinelTestKit, not a file here.
+fuzz-artifacts/
+
+# Release artifact sets built by Scripts/make-release-artifact.sh. Never
+# committed: the artifacts are derived from a commit and published (signed)
+# on the releases page; the repo carries the recipe, not the output.
+dist/
+
+# Per-run machine artifact from `swift run SentinelScorecard write .`.
+# SCORECARD.md (the human-readable, git-tracked trend) IS committed; the JSON
+# is a CI build artifact, regenerated each run and uploaded, never committed.
+scorecard.json
+
+# Per-run machine artifacts from `swift run SentinelScorecard write .` and
+# Scripts/reproduce-benchmark.sh. BENCHMARK.md (the human-readable, git-tracked
+# posture, with the JSON's substance in its tables) IS committed; the raw JSON
+# is a CI build artifact, regenerated each run and uploaded, never committed.
+# benchmark-environment.json is machine-specific by construction — recording it
+# in git would be recording one laptop's toolchain as if it were the result.
+benchmark-results.json
+benchmark-environment.json
+recordings/
+
+# Per-run artifacts from `swift run SentinelEval run`. EMPIRICAL_ANNEX.md (the
+# human-readable measurement, which states its own OS build and expiry) IS
+# committed; the machine twin and the raw recording are not. The recording is
+# one host's answers from one model build — committing it would be recording
+# one laptop's model as if it were a result, the same reason
+# benchmark-environment.json is ignored. The committed replay evidence is the
+# curated fixture in Tests/SentinelEvalTests/Fixtures, which is what the
+# determinism claim is actually asserted against.
+empirical-annex.json
+eval-recording.json

@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sentinel:conformance-vectors:v1",
+  "title": "Sentinel conformance vectors, format version 1",
+  "description": "Pure-data conformance test vectors for the deterministic agent-action gate specification (SPEC.md). This schema is a portable convenience for other implementations; the normative acceptance rules are the fail-closed loader described in CONFORMANCE.md, which is strictly at least as strict as this schema.",
+  "type": "object",
+  "required": ["conformanceVectorsVersion", "specVersion", "policyFormatVersion", "groups"],
+  "additionalProperties": false,
+  "properties": {
+    "conformanceVectorsVersion": { "const": 1 },
+    "specVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "policyFormatVersion": { "type": "integer", "minimum": 1 },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/group" }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9-]+$"
+    },
+    "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "trustWireValue": { "enum": [0, 1, 2] },
+    "dispositionName": { "enum": ["allow", "confirm", "authenticate", "deny"] },
+    "group": {
+      "type": "object",
+      "required": ["id", "invariant", "vectors"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "invariant": { "$ref": "#/$defs/text" },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/decisionVector" },
+              { "$ref": "#/$defs/trustVector" },
+              { "$ref": "#/$defs/policyLoadVector" }
+            ]
+          }
+        }
+      }
+    },
+    "decisionVector": {
+      "type": "object",
+      "required": ["id", "kind", "description", "policy", "context", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "kind": { "const": "decision" },
+        "description": { "$ref": "#/$defs/text" },
+        "policy": {
+          "type": "object",
+          "required": ["policyFormatVersion", "rules"]
+        },
+        "context": {
+          "type": "object",
+          "required": [
+            "capabilities", "incomingTrust", "deviceLocked",
+            "canonicalizationSignals", "injectionSignals", "auditDurability"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "array",
+              "maxItems": 7,
+              "items": {
+                "enum": [
+                  "readsPrivateData", "consumesUntrustedContent", "externalSideEffect",
+                  "mutatesLocalState", "financialTransaction", "crossUserAccess",
+                  "irreversible"
+                ]
+              }
+            },
+            "incomingTrust": { "$ref": "#/$defs/trustWireValue" },
+            "deviceLocked": { "type": "boolean" },
+            "canonicalizationSignals": {
+              "type": "array",
+              "maxItems": 4,
+              "items": { "enum": ["highRisk", "inputOversized", "nonEscalating"] }
+            },
+            "injectionSignals": {
+              "type": "array",
+              "maxItems": 4,
+              "items": { "enum": ["escalating", "nonEscalating"] }
+            },
+            "auditDurability": { "enum": ["durable", "degraded", "not-configured"] }
+          }
+        },
+        "expect": {
+          "type": "object",
+          "required": ["minimum"],
+          "additionalProperties": false,
+          "properties": {
+            "minimum": { "$ref": "#/$defs/dispositionName" },
+            "maximum": { "$ref": "#/$defs/dispositionName" }
+          }
+        }
+      }
+    },
+    "trustVector": {
+      "type": "object",
+      "required": ["id", "kind", "description", "operation", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "kind": { "const": "trust" },
+        "description": { "$ref": "#/$defs/text" },
+        "operation": {
+          "enum": [
+            "combine", "transform", "declassify", "emptyInputs",
+            "modelOutputRatchet", "persistenceRoundTrip", "persistenceRestoreCorrupt"
+          ]
+        },
+        "inputs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/trustWireValue" }
+        },
+        "expect": {
+          "type": "object",
+          "required": ["minimumTrust"],
+          "additionalProperties": false,
+          "properties": {
+            "minimumTrust": { "$ref": "#/$defs/trustWireValue" },
+            "maximumTrust": { "$ref": "#/$defs/trustWireValue" }
+          }
+        }
+      }
+    },
+    "policyLoadVector": {
+      "type": "object",
+      "required": ["id", "kind", "description", "expect"],
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["document"] },
+        { "required": ["documentText"] }
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "kind": { "const": "policyLoad" },
+        "description": { "$ref": "#/$defs/text" },
+        "document": { "type": "object" },
+        "documentText": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "expect": {
+          "type": "object",
+          "required": ["outcome"],
+          "additionalProperties": false,
+          "properties": {
+            "outcome": { "enum": ["accepted", "rejected"] },
+            "errorClass": {
+              "enum": [
+                "malformed", "tooNew", "noMigrationPath",
+                "migrationFailed", "unsupportedRule"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

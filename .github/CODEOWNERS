@@ -1,0 +1,10 @@
+# SPDX-License-Identifier is not required here (not a code file); this file is
+# governance data. See GOVERNANCE.md.
+#
+# Single-maintainer project: every path is owned by the maintainer.
+# The email form is used deliberately — it is provable from the git history
+# (sole author email), whereas a platform handle would be a guess until the
+# canonical hosting is set up. Replace with the maintainer's handle
+# (e.g. @<github-username>) when the repository is hosted.
+
+* sabby3861@gmail.com

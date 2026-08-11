@@ -1,0 +1,151 @@
+name: Release
+
+# Runs when a release tag is pushed. Builds and tests the tagged commit,
+# produces the deterministic release artifact set (source tarball + SBOM +
+# provenance + SHA256SUMS), and stages a DRAFT GitHub release carrying it.
+#
+# CI deliberately holds NO signing secret. The maintainer completes the
+# release locally (SUPPLY_CHAIN.md documents the full process):
+#
+#   git checkout <tag>                        # the SIGNED tag created first
+#   Scripts/make-release-artifact.sh dist     # the TARBALL hash MUST match
+#                                             # this job's (see the note below)
+#   Scripts/sign-release.sh dist              # signs dist/SHA256SUMS
+#   Scripts/verify-release.sh dist            # verify before publishing
+#   gh release upload <tag> dist/SHA256SUMS.sig
+#   gh release edit <tag> --draft=false
+#
+# THE TWO-PARTY CHECK, STATED PRECISELY. Comparing the locally built
+# release against this job's copy before signing is what makes a compromised
+# runner and a compromised laptop have to AGREE on the bytes — but it can only
+# be run on the artifact that is actually machine-independent, and that is the
+# TARBALL alone. `SHA256SUMS` also covers `sbom.spdx.json` and
+# `provenance.json`, and both embed machine facts by design: the SBOM's
+# `documentNamespace`/`downloadLocation` come from `git remote get-url origin`
+# (a maintainer who cloned over SSH renders different bytes; a checkout with no
+# remote renders `https://spdx.invalid/…`), and provenance records the local
+# `swift`, `git` and `gzip` versions verbatim.
+#
+# So compare the TARBALL hash, not the whole SHA256SUMS. Demanding they match
+# in full would fail on every honest release and be routinely overridden, which
+# is a control that has stopped existing. Consumers verify with VERIFYING.md.
+#
+# Actions are pinned by full commit SHA — same policy as ci.yml.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  stage-release:
+    name: Build, test, and stage the draft release
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # git describe needs tag history to name the artifact.
+          fetch-depth: 0
+          fetch-tags: true
+          # This job runs the tagged commit's tests and the swift-syntax macro
+          # plugin — code that executes on the runner. Do NOT leave the
+          # write-scoped token sitting in .git/config for it; the one step
+          # that needs the token receives it explicitly via env.
+          persist-credentials: false
+
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Record toolchain
+        run: swift --version
+
+      # A release ships only over a green dependency policy and a green full
+      # test suite at the tagged commit — the PR-time jobs prove the branch,
+      # this proves the tag.
+      - name: Dependency guard (self-test, then the real manifest)
+        run: |
+          python3 Scripts/check-dependencies.py --self-test
+          python3 Scripts/check-dependencies.py
+
+      - name: Build (warnings as errors, including test targets)
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+
+      - name: Test
+        run: swift test
+
+      - name: Release build
+        run: swift build -c release
+
+      - name: Build the release artifact set
+        run: |
+          Scripts/make-release-artifact.sh "${RUNNER_TEMP}/dist"
+          echo "### Release artifact hashes (${GITHUB_REF_NAME})" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat "${RUNNER_TEMP}/dist/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # Legal git refnames can contain characters upload-artifact forbids in
+      # an artifact name (`"`, `<`, `>`, `|`); sanitize rather than fail a
+      # finished build over a naming rule.
+      - name: Compute artifact-safe tag name
+        run: echo "SAFE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9._-]/_}" >> "$GITHUB_ENV"
+
+      - name: Publish artifact-set build artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ env.SAFE_REF }}
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+
+      - name: Stage draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="${RUNNER_TEMP}/notes.md"
+          {
+            echo "Draft — unsigned until the maintainer attaches SHA256SUMS.sig."
+            echo
+            echo "Verify this release with [VERIFYING.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/VERIFYING.md)."
+            echo
+            echo '```'
+            cat "${RUNNER_TEMP}/dist/SHA256SUMS"
+            echo '```'
+          } > "$notes"
+          # Re-runs (a flaky step, a failed upload) must be able to converge
+          # on the same draft instead of hard-failing on "already exists".
+          # Refreshing is safe ONLY while the release is our unsigned draft.
+          # The process starts from a SIGNED tag, and nothing checked that.
+          # `--verify-tag` below only asserts the tag EXISTS on the remote, so
+          # an unsigned `git tag` push staged a draft with identical hashes and
+          # an identical job summary — the tag-signature half of the story was
+          # documentation rather than enforcement.
+          #
+          # Verified against the SAME committed anchor consumers use
+          # (RELEASE_SIGNING_KEYS), in the "git" namespace `sign-release.sh
+          # --tag` writes into. If that file holds no keys yet, this fails —
+          # which is the honest answer: a tag cannot be verified against an
+          # empty trust anchor, and staging a release that nobody can verify is
+          # the outcome worth preventing.
+          git config gpg.format ssh
+          git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/RELEASE_SIGNING_KEYS"
+          if ! git verify-tag "${GITHUB_REF_NAME}"; then
+            echo "::error::${GITHUB_REF_NAME} is not a tag this runner can verify against" \
+                 "RELEASE_SIGNING_KEYS. Create it with Scripts/sign-release.sh --tag," \
+                 "push it, and make sure the signing key is in the committed anchor."
+            exit 1
+          fi
+          echo "tag signature verified against RELEASE_SIGNING_KEYS"
+          if gh release view "${GITHUB_REF_NAME}" --json isDraft \
+              --jq '.isDraft' 2>/dev/null | grep -qx true; then
+            echo "draft already exists (re-run) — refreshing its artifacts"
+            gh release upload "${GITHUB_REF_NAME}" --clobber "${RUNNER_TEMP}/dist/"*
+          else
+            gh release create "${GITHUB_REF_NAME}" --draft --verify-tag \
+              --title "Sentinel ${GITHUB_REF_NAME}" --notes-file "$notes" \
+              "${RUNNER_TEMP}/dist/"*
+          fi
+          echo "Draft staged. Next: sign locally and publish (see SUPPLY_CHAIN.md)."

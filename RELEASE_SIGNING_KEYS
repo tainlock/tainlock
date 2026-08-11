@@ -1,0 +1,26 @@
+# Sentinel release signing keys (OpenSSH allowed-signers format).
+#
+# Consumers verify releases against this list — see VERIFYING.md; the
+# release process that produces the signatures is Scripts/sign-release.sh
+# and is documented in SUPPLY_CHAIN.md.
+#
+# Format (one key per line — namespace "sentinel-release" covers artifact
+# sets, "git" is the namespace git hardwires for signed tags):
+#   sentinel-release namespaces="sentinel-release,git" ssh-ed25519 AAAA...
+#
+# Rules:
+#   - Keys are only ever APPENDED. A rotated-out key keeps its line so past
+#     releases still verify; a COMPROMISED key gets its line prefixed with
+#     '# REVOKED <date> <reason>' in the same commit that announces the
+#     compromise (a commented-out key no longer verifies anything).
+#   - Every addition or revocation is noted in SUPPLY_CHAIN.md and announced
+#     in the release notes, with the key fingerprint published out-of-band.
+#   - Honest limit: this file lives in the repository it verifies. An
+#     attacker who can rewrite the repository can swap keys and history
+#     together — pin the fingerprint from an out-of-band source and rely on
+#     continuity (TOFU) across releases, not on this file alone.
+#
+# No release has been signed yet: the first signed release appends the first
+# key here. Until then, verification (correctly) fails closed — there is
+# nothing to verify against, and Scripts/verify-release.sh says so rather
+# than passing vacuously.

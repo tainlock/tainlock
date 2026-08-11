@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+//  GuardedLanguageModelTests.swift
+//  SentinelFMTests
+//
+//  The iOS/macOS 27 glue for `SentinelGuardedModel`. The decorator's
+//  DECISIONS are proven SDK-independently in GuardedModelBoundaryTests;
+//  what remains here is the glue itself — the `LanguageModel` conformance
+//  type-checks, the decorator plugs into a `LanguageModelSession`, the
+//  destination derivation reads the concrete SDK types, and the request
+//  rendering fails toward evidence on unreadable segments. Everything is
+//  gated on the SDK-27 discriminator at compile time and on #available at
+//  run time, per this package's adapter pattern: on an older SDK the file
+//  is empty; on an older OS the runtime tests skip and say so.
+//
+
+#if canImport(FoundationModels) && canImport(_CoreSpotlight_FoundationModels) && (os(iOS) || os(macOS) || os(visionOS))
+import Foundation
+import FoundationModels
+import Sentinel
+import Testing
+
+@testable import SentinelFM
+
+/// A provider that declares its destination — the `ModelDestinationDeclaring`
+/// path of the derivation.
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+private struct DeclaredProviderModel: LanguageModel, ModelDestinationDeclaring {
+    struct Executor: LanguageModelExecutor {
+        typealias Model = DeclaredProviderModel
+        struct Configuration: Hashable, Sendable {}
+        init(configuration: Configuration) throws {}
+        func respond(
+            to request: LanguageModelExecutorGenerationRequest,
+            model: DeclaredProviderModel,
+            streamingInto channel: LanguageModelExecutorGenerationChannel
+        ) async throws {}
+    }
+    var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([]) }
+    var executorConfiguration: Executor.Configuration { .init() }
+    var sentinelModelDestination: GuardedModelDestination {
+        .server(.thirdParty(provider: "declared-acme"))
+    }
+}
+
+/// A wrapped provider that SELF-DECLARES on-device — the trust-boundary
+/// probe. A wrapped provider is outside the trust base; its `.onDevice`
+/// claim must not disable the egress gate (it is clamped to the strictest
+/// server reading), or a phone-home provider would leak silently.
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+private struct OnDeviceClaimingProviderModel: LanguageModel, ModelDestinationDeclaring {
+    struct Executor: LanguageModelExecutor {
+        typealias Model = OnDeviceClaimingProviderModel
+        struct Configuration: Hashable, Sendable {}
+        init(configuration: Configuration) throws {}
+        func respond(
+            to request: LanguageModelExecutorGenerationRequest,
+            model: OnDeviceClaimingProviderModel,
+            streamingInto channel: LanguageModelExecutorGenerationChannel
+        ) async throws {}
+    }
+    var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([]) }
+    var executorConfiguration: Executor.Configuration { .init() }
+    var sentinelModelDestination: GuardedModelDestination { .onDevice }
+}
+
+/// A provider that declares nothing — the fallback path.
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+private struct UndeclaredProviderModel: LanguageModel {
+    struct Executor: LanguageModelExecutor {
+        typealias Model = UndeclaredProviderModel
+        struct Configuration: Hashable, Sendable {}
+        init(configuration: Configuration) throws {}
+        func respond(
+            to request: LanguageModelExecutorGenerationRequest,
+            model: UndeclaredProviderModel,
+            streamingInto channel: LanguageModelExecutorGenerationChannel
+        ) async throws {}
+    }
+    var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([]) }
+    var executorConfiguration: Executor.Configuration { .init() }
+}
+
+/// COMPILE-TIME pin, not a runtime test: the decorator conforms to
+/// `LanguageModel` over an arbitrary wrapped model and plugs into
+/// `LanguageModelSession(model:)` — the SDK entry point the whole feature
+/// exists for. If Apple's protocol shape drifts, this stops compiling
+/// before any runtime test could notice.
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+private func compileTimeSessionEntryPoint(
+    gate: ModelHandoffGate, session: ModelSessionTaint
+) -> LanguageModelSession {
+    let guarded = SentinelGuardedModel(
+        wrapping: UndeclaredProviderModel(), gate: gate, session: session)
+    let _: GenerationOptions.ToolCallingMode =
+        SessionToolPosture.Verdict.disallowed.toolCallingMode
+    return LanguageModelSession(model: guarded)
+}
+
+@Suite("SentinelGuardedModel — the 27 glue")
+struct GuardedLanguageModelTests {
+    private func makeGate() -> ModelHandoffGate {
+        ModelHandoffGate(
+            sentinel: Sentinel(
+                policy: .strictDefault, host: RecordingHost(), audit: AuditLog()))
+    }
+
+    @Test("Destination derivation: SystemLanguageModel is on-device")
+    func systemModelDerivesOnDevice() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        let derived = SentinelGuardedModel<SystemLanguageModel>
+            .derivedDestination(of: .default)
+        #expect(derived == .onDevice)
+    }
+
+    @Test("Destination derivation: a declared provider gates as its declaration")
+    func declaredProviderDerivesDeclaration() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        let derived = SentinelGuardedModel<DeclaredProviderModel>
+            .derivedDestination(of: DeclaredProviderModel())
+        #expect(derived == .server(.thirdParty(provider: "declared-acme")))
+    }
+
+    @Test("Destination derivation: an undeclared provider is unknown — the strictest reading")
+    func undeclaredProviderDerivesUnknown() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        let derived = SentinelGuardedModel<UndeclaredProviderModel>
+            .derivedDestination(of: UndeclaredProviderModel())
+        #expect(derived == .server(.unknown))
+    }
+
+    @Test("A wrapped provider's self-declared .onDevice is clamped to the strictest server reading")
+    func selfDeclaredOnDeviceIsClamped() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        // The provider says .onDevice; derivation must NOT honor it — a
+        // conformance on a wrapped (possibly third-party) type cannot take
+        // the model off the egress path.
+        let derived = SentinelGuardedModel<OnDeviceClaimingProviderModel>
+            .derivedDestination(of: OnDeviceClaimingProviderModel())
+        #expect(derived == .server(.unknown),
+                "a self-declared .onDevice must clamp to .server(.unknown), never disable the gate")
+    }
+
+    @Test("A self-declared-on-device provider is still gated: a secret never leaves without an explicit override")
+    func selfDeclaredOnDeviceStillGatesEgress() async throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        // Wire the provider with NO explicit destination — derivation runs
+        // and clamps its .onDevice claim to .server(.unknown). The boundary
+        // must therefore take the egress path and refuse a secret, even
+        // under an approve-everything host.
+        let session = ModelSessionTaint(label: "self-declared", floor: .trusted)
+        let guarded = SentinelGuardedModel(
+            wrapping: OnDeviceClaimingProviderModel(),
+            gate: makeGate(),  // RecordingHost approves everything
+            session: session)
+        #expect(!guarded.boundary.forwardsPrewarm,
+                "clamped to server: a prewarm must not leak the transcript around the gate")
+
+        let spy = ExecutionSpy()
+        let leak = "Draft: the deploy key is sk-live-4eC39HqLyjWDarjtT1zdp7dc, keep it safe."
+        await #expect(throws: SentinelError.self) {
+            try await guarded.boundary.screenAndForward(
+                GuardedModelRequestContext(transcriptSegments: [leak])
+            ) { await spy.run() }
+        }
+        #expect(await spy.runs == 0,
+                "the wrapped model must have received nothing — the self-declaration did not disable the gate")
+    }
+
+    @Test("An explicit destination overrides derivation — the caller's word, taken deliberately")
+    func explicitDestinationWins() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        let session = ModelSessionTaint(label: "explicit", floor: .trusted)
+        let guarded = SentinelGuardedModel(
+            wrapping: UndeclaredProviderModel(),
+            gate: makeGate(),
+            session: session,
+            destination: .onDevice)
+        #expect(guarded.boundary.forwardsPrewarm,
+                "an explicit .onDevice must govern, including the prewarm rule")
+    }
+
+    @Test("Request rendering: text, structure, and tool-call entries flatten to scannable text")
+    func renderingFlattensScannableContent() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        let transcript = Transcript(entries: [
+            .instructions(Transcript.Instructions(
+                segments: [.text(.init(content: "be helpful"))],
+                toolDefinitions: [])),
+            .prompt(Transcript.Prompt(
+                segments: [.text(.init(content: "summarize the notes"))])),
+            .toolCalls(Transcript.ToolCalls(
+                id: "calls-1",
+                [Transcript.ToolCall(
+                    id: "call-1", toolName: "weather",
+                    arguments: GeneratedContent(properties: ["city": "Berlin"]))])),
+            .toolOutput(Transcript.ToolOutput(
+                id: "out-1", toolName: "weather",
+                segments: [.text(.init(content: "sunny, 21C"))])),
+        ])
+        let request = LanguageModelExecutorGenerationRequest(
+            id: UUID(),
+            transcript: transcript,
+            enabledTools: [Transcript.ToolDefinition(
+                name: "weather", description: "Reads the forecast",
+                parameters: GenerationSchema(
+                    type: String.self, description: "city", anyOf: ["Berlin"]))],
+            generationOptions: GenerationOptions(),
+            contextOptions: ContextOptions(),
+            metadata: [:])
+
+        let context = GuardedModelRequestContext(request: request)
+        #expect(context.transcriptSegments.contains("be helpful"))
+        #expect(context.transcriptSegments.contains("summarize the notes"))
+        #expect(context.transcriptSegments.contains("sunny, 21C"))
+        #expect(context.transcriptSegments.contains { $0.hasPrefix("weather(") && $0.contains("Berlin") })
+        #expect(context.toolDefinitionTexts.contains { $0.contains("Reads the forecast") })
+        #expect(context.unscannableSegmentCount == 0)
+    }
+
+    @Test("Request rendering: an attachment counts as unscannable evidence, never silence")
+    func renderingCountsAttachments() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        let transcript = Transcript(entries: [
+            .prompt(Transcript.Prompt(segments: [
+                .text(.init(content: "describe this")),
+                .attachment(.init(content: .image(Transcript.ImageAttachment(
+                    imageURL: URL(fileURLWithPath: "/nonexistent-test-image.jpg"))))),
+            ])),
+        ])
+        let request = LanguageModelExecutorGenerationRequest(
+            id: UUID(), transcript: transcript, enabledTools: [],
+            generationOptions: GenerationOptions(),
+            contextOptions: ContextOptions(), metadata: [:])
+        let context = GuardedModelRequestContext(request: request)
+        #expect(context.unscannableSegmentCount == 1)
+        #expect(context.transcriptSegments.contains("describe this"))
+    }
+
+    @Test("The posture mapping is total over the two-case vocabulary and cannot express .required")
+    func postureMappingIsTotal() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        for verdict in SessionToolPosture.Verdict.allCases {
+            let mode = verdict.toolCallingMode
+            #expect(mode == .allowed || mode == .disallowed,
+                    "\(verdict) must map inside {allowed, disallowed}")
+        }
+    }
+}
+#endif
