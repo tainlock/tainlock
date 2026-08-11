@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build-test:
     name: Build & test (macOS, Swift 6.2)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -42,10 +42,13 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
-      - name: Swift toolchain version
-        run: swift --version
+      - name: Swift toolchain and SDK version
+        run: |
+          swift --version
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
 
       # `--build-tests` is load-bearing, not a convenience: without it this
       # gate compiles only the library/executable targets, so a warning in a
@@ -87,7 +90,7 @@ jobs:
           # system answers .build/out/Products/Debug and splits the tests
           # into one bundle per target, which llvm-cov takes as -object
           # arguments after the first. Hardcoding the classic shape is how
-          # this step goes red the day `latest-stable` becomes Xcode 27.
+          # pinned to 26.4.1 because SystemLanguageModel.tokenCount(for:) requires the 26.4 SDK; bump deliberately when adopting newer FM APIs.
           # Positional params, not arrays: the runner's /bin/bash is 3.2,
           # where an empty array under `set -u` is an unbound variable.
           bin="$(swift build --show-bin-path)"
@@ -162,7 +165,7 @@ jobs:
 
   performance-budget:
     name: Performance budget (release benchmarks)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -171,7 +174,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # The per-stage latency budgets in Tests/SentinelBenchmarks are enforced
       # ONLY here: release configuration (debug timings measure the optimizer,
@@ -212,7 +215,7 @@ jobs:
 
   red-team:
     name: Red-team regression (adversarial corpus + metamorphic)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -221,7 +224,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # The security regression gate. `AdversarialTests` replays the full
       # versioned corpus (SentinelTestKit) through the real deterministic path
@@ -368,7 +371,7 @@ jobs:
 
   break-me:
     name: Break-me harness (public attack surface, end to end)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -377,7 +380,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # The harness an outside researcher runs (BREAKING.md). It is a public
       # promise — "clone it and attack it with one command" — so it is checked on
@@ -465,7 +468,7 @@ jobs:
 
   demo:
     name: Demo (the README's headline command, end to end)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -474,7 +477,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # The demo is the first thing anyone runs and the thing they will quote, so
       # it is checked at least as hard as the library. Its own narration is what
@@ -718,7 +721,7 @@ jobs:
 
   fuzz:
     name: Fuzz (parsers + canonicalizer, release)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -727,7 +730,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # SentinelFuzz is a seeded generative fuzzer with assertion ORACLES — not
       # coverage-guided fuzzing (no instrumentation, no corpus evolution; a
@@ -776,7 +779,7 @@ jobs:
 
   thread-sanitizer:
     name: Tests under Thread Sanitizer
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -785,7 +788,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # The gate is reentrant and explicitly supports parallel guardAction
       # calls (see THREAT_MODEL.md on nesting/concurrency); TSan is the
@@ -808,7 +811,7 @@ jobs:
 
   sentinel-audit:
     name: sentinel-audit (build-time misuse audit, dogfooded)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -817,7 +820,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       - name: Build the audit tool
         run: swift build --product SentinelAuditTool
@@ -889,7 +892,7 @@ jobs:
 
   supply-chain:
     name: Supply chain (dependency guard + SBOM + signing round-trip)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -898,7 +901,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # A guard nobody has watched fail is a claim, not a control: the
       # self-test replays deliberately violating manifests (a new package
@@ -1001,7 +1004,7 @@ jobs:
 
   sdk-drift:
     name: SDK drift (PLATFORM_ASSUMPTIONS.md vs the current toolchain)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -1010,7 +1013,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       # Same rule as every other guard: the self-test proves the check FIRES
       # (a fixture asserting a present symbol is absent must fail; an
@@ -1031,7 +1034,7 @@ jobs:
 
   build-provenance:
     name: Build provenance (clean-checkout release build + artifact hash)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -1045,7 +1048,7 @@ jobs:
       - name: Select Xcode 26
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       - name: Record toolchain
         run: swift --version
