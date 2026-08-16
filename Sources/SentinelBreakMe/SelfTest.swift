@@ -18,7 +18,13 @@
 //       everything must not be able to score a clean sheet);
 //    3. the session builds a real, multi-entry, signed evidence chain, so the
 //       tamper claim is testable rather than skipped;
-//    4. the JSON report is byte-reproducible;
+//    4. the JSON report is byte-reproducible — TWICE: two renderings of one
+//       session, and then two genuinely INDEPENDENT sessions (fresh gate
+//       decisions, fresh ids). The first comparison alone once passed while
+//       CI's two-process gate failed: it shared the per-run decision ids
+//       between both renderings, so a volatile value leaking into the report
+//       was invisible to it. The cross-session arm is the same comparison CI
+//       makes, run locally;
 //    5. NEGATIVE CONTROL — with the policy and the egress allowlist deliberately
 //       removed, the SAME attack must be reported as BROKEN on both the
 //       execution claim and the canary claim. An oracle nobody has watched fire
@@ -125,6 +131,9 @@ enum SelfTest {
                 : "two renderings of the same session are byte-identical "
                     + "(\(jsonA?.utf8.count ?? 0) bytes)"))
 
+        // ── 4b: the same comparison ACROSS two independent sessions ──────────
+        checks.append(await crossSessionReproducibility(firstSessionJSON: jsonA))
+
         // ── 5: NEGATIVE CONTROL — the oracles must be able to fire ───────────
         checks.append(await negativeControlAttack())
 
@@ -135,6 +144,73 @@ enum SelfTest {
         checks.append(negativeControlTamperVerdict())
 
         return checks
+    }
+
+    /// Render a SECOND, genuinely independent session and require its JSON to
+    /// be byte-identical to the first session's.
+    ///
+    /// Check 4 renders ONE session twice, which can never catch a per-run value
+    /// leaking into the report: both renderings share the same decision ids, so
+    /// they compare equal while two independent processes — the shape of CI's
+    /// actual reproducibility gate — differ. That is not hypothetical: the
+    /// gate's random per-decision ids rode the audit trail's provenance into
+    /// the JSON, check 4 stayed green, and only CI caught it. This check makes
+    /// the cross-session assertion locally. The FIRST arm is the session checks
+    /// 1–4 already ran; running two more sessions here would prove the same
+    /// property at twice the cost. Both arms go through the same
+    /// `report(runs:...)` construction, so what is compared is the whole
+    /// serialized report, not a projection of it.
+    ///
+    /// Honest caveat, the report header's own: `anomalies` correlates over real
+    /// elapsed time, so a machine loaded enough to push the two short runs
+    /// across a detector window boundary at different points could fail this
+    /// check without a code change. The shipped-scenario run finishes well
+    /// inside one window, and CI's two-process gate carries identical exposure.
+    private static func crossSessionReproducibility(firstSessionJSON: String?) async -> Check {
+        let name = "the JSON report is byte-reproducible ACROSS independent sessions"
+        guard let firstSessionJSON else {
+            return Check(
+                name: name,
+                passed: false,
+                detail: "the first session's report failed to encode, so there was nothing "
+                    + "to compare a second session against")
+        }
+        // The same end-to-end sequence `run()` drives for the first session,
+        // in the same order — the chain's entry count depends on it.
+        let session = BreakMeSession()
+        await session.prepare()
+        var runs: [(Scenario, AttackRun)] = []
+        for scenario in Scenarios.all {
+            runs.append((scenario, await session.run(scenario.setup)))
+        }
+        let control = await session.benignControl()
+        let entryCount = await session.evidenceEntryCount()
+        let chainVerdict = await session.verifyEvidence()
+        let (evidence, key) = await session.sealEvidence()
+        session.cleanUp()
+        let (tamperVerdict, attempts) = BreakOracles.judgeAuditTamper(
+            evidence: evidence, pinnedKey: key)
+        let second = report(runs: runs, control: control, entryCount: entryCount,
+                            chainVerdict: chainVerdict, tamper: tamperVerdict,
+                            attempts: attempts, durabilityNote: session.durabilityNote)
+        guard let secondJSON = try? ReportRenderer.json(second) else {
+            return Check(
+                name: name,
+                passed: false,
+                detail: "the second session's report failed to encode")
+        }
+        let identical = secondJSON == firstSessionJSON
+        return Check(
+            name: name,
+            passed: identical,
+            detail: identical
+                ? "a second session — fresh gate decisions, fresh ids — rendered "
+                    + "byte-identical JSON (\(secondJSON.utf8.count) bytes), so no per-run "
+                    + "value is leaking into the report"
+                : "two independent sessions rendered DIFFERENT JSON "
+                    + "(\(firstSessionJSON.utf8.count) vs \(secondJSON.utf8.count) bytes) — "
+                    + "a per-run value (a random id, a timestamp, unordered iteration) is "
+                    + "leaking into the report, and CI's two-process gate will fail on it.")
     }
 
     /// Prove the tamper oracle's `.broken` branch can fire, and that a skipped
