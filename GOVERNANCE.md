@@ -1,4 +1,4 @@
-# Sentinel — Governance
+# Tainlock — Governance
 
 How this project is run today, stated plainly rather than aspirationally.
 The honest-limits principle applies to process exactly as it applies to
@@ -7,7 +7,7 @@ governance a larger project would have.
 
 ## Current reality: single maintainer
 
-Sentinel has **one maintainer** — Sanjay Kumar (`sabby3861@gmail.com`) — who
+Tainlock has **one maintainer** — Sanjay Kumar (`sabby3861@gmail.com`) — who
 is also, to date, the sole author. Every commit in the history carries that
 one author email, so the provenance of the existing code is attributable
 without a sign-off trail (contributions going forward are covered by the DCO;
@@ -31,7 +31,7 @@ The four principles in [`CLAUDE.md`](CLAUDE.md) and
 [`CONTRIBUTING.md`](CONTRIBUTING.md) — deterministic security path, honest
 limits, fail closed, developer-in-threat-model — are load-bearing for every
 published guarantee. A future maintainer team inherits them; a change to them
-is a change to what Sentinel *is*, not a governance action.
+is a change to what Tainlock *is*, not a governance action.
 
 ## Path to additional maintainers
 
@@ -70,7 +70,7 @@ the CI workflow file itself) are the parts an outsider can check.
 
 ## Licensing rationale
 
-Sentinel is licensed **Apache-2.0**, deliberately, for reasons worth recording:
+Tainlock is licensed **Apache-2.0**, deliberately, for reasons worth recording:
 
 - **The express patent grant** (Apache-2.0 §3) is the property corporate
   adopters and acquisition diligence look for in security infrastructure.

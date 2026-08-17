@@ -7,10 +7,10 @@ DerivedData/
 # Local agent/harness state
 .claude/
 
-# Failing cases written by `swift run SentinelFuzz` (seed, target, oracle, and
+# Failing cases written by `swift run TainlockFuzz` (seed, target, oracle, and
 # the exact input bytes). Reproduction material for a single run, uploaded by
 # the CI `fuzz` job on failure — never committed. A case worth keeping becomes
-# a corpus case in SentinelTestKit, not a file here.
+# a corpus case in TainlockTestKit, not a file here.
 fuzz-artifacts/
 
 # Release artifact sets built by Scripts/make-release-artifact.sh. Never
@@ -18,12 +18,12 @@ fuzz-artifacts/
 # on the releases page; the repo carries the recipe, not the output.
 dist/
 
-# Per-run machine artifact from `swift run SentinelScorecard write .`.
+# Per-run machine artifact from `swift run TainlockScorecard write .`.
 # SCORECARD.md (the human-readable, git-tracked trend) IS committed; the JSON
 # is a CI build artifact, regenerated each run and uploaded, never committed.
 scorecard.json
 
-# Per-run machine artifacts from `swift run SentinelScorecard write .` and
+# Per-run machine artifacts from `swift run TainlockScorecard write .` and
 # Scripts/reproduce-benchmark.sh. BENCHMARK.md (the human-readable, git-tracked
 # posture, with the JSON's substance in its tables) IS committed; the raw JSON
 # is a CI build artifact, regenerated each run and uploaded, never committed.
@@ -33,13 +33,13 @@ benchmark-results.json
 benchmark-environment.json
 recordings/
 
-# Per-run artifacts from `swift run SentinelEval run`. EMPIRICAL_ANNEX.md (the
+# Per-run artifacts from `swift run TainlockEval run`. EMPIRICAL_ANNEX.md (the
 # human-readable measurement, which states its own OS build and expiry) IS
 # committed; the machine twin and the raw recording are not. The recording is
 # one host's answers from one model build — committing it would be recording
 # one laptop's model as if it were a result, the same reason
 # benchmark-environment.json is ignored. The committed replay evidence is the
-# curated fixture in Tests/SentinelEvalTests/Fixtures, which is what the
+# curated fixture in Tests/TainlockEvalTests/Fixtures, which is what the
 # determinism claim is actually asserted against.
 empirical-annex.json
 eval-recording.json

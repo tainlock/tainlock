@@ -1,5 +1,5 @@
 <!--
-  Template for a Sentinel vulnerability report.
+  Template for a Tainlock vulnerability report.
 
   Copy this into GitHub's private vulnerability reporting form ("Report a
   vulnerability" under the repository's Security tab), or into a `[SECURITY]`
@@ -24,8 +24,8 @@
 ## Affected version
 
 - Commit / tag:
-- `SentinelVersion.library`:
-- `SentinelVersion.policyFormat` (if a policy is involved):
+- `TainlockVersion.library`:
+- `TainlockVersion.policyFormat` (if a policy is involved):
 - Platform and toolchain:
 
 ## Which contract do you believe is violated?
@@ -48,13 +48,13 @@
 <!--
   The fastest path, and the one that turns straight into a regression test:
 
-      swift run SentinelBreakMe attack --file your-payload.txt \
+      swift run TainlockBreakMe attack --file your-payload.txt \
           --capabilities readsPrivateData,consumesUntrustedContent,externalSideEffect \
           --trust untrusted --destination 'evil.example' --sink mailRecipient
 
   Paste the harness output (`--json` is ideal — it is byte-reproducible, so we
   will get exactly what you got). A failing `swift test` case using
-  SentinelTestKit is equally welcome.
+  TainlockTestKit is equally welcome.
 
   Attach the EXACT payload bytes. If it contains invisible scalars — zero-width
   characters, tag-block, bidi controls, homoglyphs — attach it as a FILE rather

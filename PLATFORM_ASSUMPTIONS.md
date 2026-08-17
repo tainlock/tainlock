@@ -1,21 +1,21 @@
 # Platform assumptions
 
-Every place Sentinel's behavior touches an Apple platform behavior, audited
+Every place Tainlock's behavior touches an Apple platform behavior, audited
 against **official reference documentation** (developer.apple.com doc pages,
 Apple-shipped SDK headers/swiftinterfaces, Apple man pages, the Apple Platform
 Security guide). Forum posts, WWDC transcripts, and DTS replies are **not**
 reference documentation and are classified accordingly.
 
-**The design rule this file enforces:** Sentinel never branches on an exact
+**The design rule this file enforces:** Tainlock never branches on an exact
 platform error value where a *class* of failures is possible. Every
 authentication, confirmation, signing, Keychain, and storage failure fails
 closed (or degrades along a documented, evidence-visible ladder) regardless of
 the specific error — so behavior stays correct even if the exact code differs
 on a given OS version. Where an exact code *is* matched, matching it only
 widens a recovery or colors evidence; an unknown code always takes the
-stricter path. `Tests/SentinelTests/PlatformAssumptionTests.swift`,
-`Tests/SentinelFMTests/DeviceAuthenticatorTests.swift`, and
-`Tests/SentinelTests/SignerFailoverTests.swift` prove each failure path under
+stricter path. `Tests/TainlockTests/PlatformAssumptionTests.swift`,
+`Tests/TainlockFMTests/DeviceAuthenticatorTests.swift`, and
+`Tests/TainlockTests/SignerFailoverTests.swift` prove each failure path under
 a **generic** injected error, not just the folklore-predicted one.
 
 Confidence levels:
@@ -58,12 +58,12 @@ silently succeeding.
   developer setting `LAContext.interactionNotAllowed = true`, not of being
   backgrounded. The "caller is not running foreground" message seen in the
   field appears in no reference documentation.
-- **Where the code touches it:** `SentinelFM/AppIntentsBridge.swift`
+- **Where the code touches it:** `TainlockFM/AppIntentsBridge.swift`
   (`DeviceOwnerAuthenticator`).
 - **How the code stays correct if the assumption is wrong:**
   the reduction is **total** — `canEvaluatePolicy` false, any thrown error of
   any type/domain/code, and a plain `false` all reduce to `false`, which the
-  gate turns into `SentinelError.authenticationFailed` (audit outcome
+  gate turns into `TainlockError.authenticationFailed` (audit outcome
   `.failed`). There is no branch on any specific `LAError` anywhere in the
   package. If a future OS invents a new failure code — or *succeeds* with a
   new prompt style — behavior is respectively unchanged / legitimately
@@ -92,12 +92,12 @@ never *silently confirms*.
   they cancel it." The cannot-present behavior (backgrounded, headless
   Shortcuts run) is FORUM-SOURCED/INFERRED — no documented error,
   termination, or hang semantics exist.
-- **Where the code touches it:** it deliberately doesn't. Sentinel never calls
-  `requestConfirmation` itself; the `SentinelHost.requestConfirmation(summary:)`
+- **Where the code touches it:** it deliberately doesn't. Tainlock never calls
+  `requestConfirmation` itself; the `TainlockHost.requestConfirmation(summary:)`
   seam returns a plain `Bool`, and the gate treats **anything but `true` as a
-  decline** (`SentinelError.userDeclined`). Hosts that can run without UI
+  decline** (`TainlockError.userDeclined`). Hosts that can run without UI
   report `CheckpointAvailability.unavailable`, and the gate then denies
-  *before asking* (`SentinelError.checkpointUnavailable` + resumable
+  *before asking* (`TainlockError.checkpointUnavailable` + resumable
   `PendingActionRecord`). A host that *wrongly* reports `.available` still
   cannot mint consent — its presentation failure must surface as a non-`true`
   return, which denies.
@@ -105,8 +105,8 @@ never *silently confirms*.
   *terminates* `perform()` outright, the guarded body never runs — fail
   closed by termination. If the platform *hangs*, the gate hangs with it — a
   liveness cost, never consent. If the host maps a thrown platform error to
-  `true`, that is a host bug Sentinel cannot see (Principle 4); the shipped
-  hosts (`IntentSentinelHost`, `HeadlessSentinelHost`) never do.
+  `true`, that is a host bug Tainlock cannot see (Principle 4); the shipped
+  hosts (`IntentTainlockHost`, `HeadlessTainlockHost`) never do.
 - **Tests:** `PlatformAssumptionTests` ("wrong `.available` flag" suite),
   `HeadlessCheckpointTests` (denial before any prompt; availability read
   fresh per decision).
@@ -121,7 +121,7 @@ never *silently confirms*.
 
 **Assumption:** an extension/widget cannot use App Intents'
 foreground-continuation mechanism to "just bring the app forward" instead of
-Sentinel's pending-action path.
+Tainlock's pending-action path.
 
 - **Confidence:** DOCUMENTED — not in prose, but in the shipped SDK
   swiftinterface: `ForegroundContinuableIntent` carries
@@ -129,7 +129,7 @@ Sentinel's pending-action path.
   every extension platform), which is a compiler-enforced API contract. The
   protocol is also deprecated in iOS 26 in favor of
   `supportedModes: .foreground(.dynamic)`.
-- **Where the code touches it:** nowhere — by design. Sentinel's headless
+- **Where the code touches it:** nowhere — by design. Tainlock's headless
   story (`HeadlessCheckpoint.swift`) never depends on any continuation API:
   a checkpoint that cannot present is a **denial** with a resumable record,
   and resuming re-runs the full gate from a presenting context.
@@ -157,7 +157,7 @@ match: deprecated: 26.0
 **Assumption (as now documented in code):** Apple invalidates keys/items
 **bound** to auth factors — `.biometryCurrentSet` items on biometric
 re-enrollment, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` items on
-passcode removal. Sentinel's signing key carries **no** such binding
+passcode removal. Tainlock's signing key carries **no** such binding
 (CryptoKit's default access control is
 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` with **no** constraint
 flags), so those triggers *should not* invalidate it.
@@ -170,7 +170,7 @@ flags), so those triggers *should not* invalidate it.
   "Disabling the device passcode causes all items in this class to be
   deleted"). The **survival of an unbound key** is INFERRED from that
   scoping — no official document states it.
-- **Where the code touches it:** `SentinelDetect/SignerFailover.swift`,
+- **Where the code touches it:** `TainlockDetect/SignerFailover.swift`,
   `SecureEnclaveSigner.swift`.
 - **How the code stays correct if the assumption is wrong (in either
   direction):** the failover is **trigger-agnostic**. ANY
@@ -317,7 +317,7 @@ context's grant.
 - **How the code stays correct if the assumption is wrong:** if the OS ever
   did bridge a grant across contexts, the gate would admit only after the OS
   itself vouched for device-owner presence — weaker friction, never a
-  Sentinel fail-open; the decision, audit, and policy path are unchanged.
+  Tainlock fail-open; the decision, audit, and policy path are unchanged.
 - **Tests:** `DeviceAuthenticatorTests.freshContextPerRequest`.
 - **Device checklist:**
   - [ ] Two back-to-back `.authenticate` gates on hardware: confirm the
@@ -347,12 +347,12 @@ history; the machine claims below watch the 27.0 presence.
   about the 27.0 **release** is INFERRED (betas move); the claims below are
   scoped `since-sdk: 27.0` so CI re-verifies them the day its toolchain
   reaches 27.
-- **Where the code touches it:** `SentinelFM/ModelHandoffBoundary.swift`
+- **Where the code touches it:** `TainlockFM/ModelHandoffBoundary.swift`
   (built in **configuration-level mode**: it gates the HOST'S own transport
   call — under 26.x because there was no interception point at all, and
   still under 27, because the new `onPrompt`/`onToolCall` profile modifiers
   are throwing **observers**, not verdict-returning decision hooks; see
-  entry 12) and `SentinelFM/SessionStaging.swift` (stage taint inheritance
+  entry 12) and `TainlockFM/SessionStaging.swift` (stage taint inheritance
   is an EXPLICIT call — `DynamicProfile.onActivate`/`onDeactivate` are the
   first real lifecycle events to hang it on, an adapter that can only be
   built and compile-verified against the 27 SDK).
@@ -362,7 +362,7 @@ history; the machine claims below watch the 27.0 presence.
   `PrivateCloudComputeLanguageModel` mid-session **only if the host also
   keeps that model out of its profiles**; THREAT_MODEL.md's model-handoff
   section states this as the adopter's obligation. The 27 model-slot
-  decorator (`SentinelGuardedModel`, entry 13) now gates the EXECUTOR seam —
+  decorator (`TainlockGuardedModel`, entry 13) now gates the EXECUTOR seam —
   every generation request of a model the host routes through the wrapper;
   profile-level enforcement over models the host composes OUTSIDE the
   wrapper remains roadmap, not a silent claim.
@@ -421,7 +421,7 @@ deterministic input for a token-denominated budget.
   plus `contextSize`). That the count is stable across OS or model-asset
   updates is INFERRED-FALSE — assume it is NOT stable across updates; the
   tokenizer belongs to the platform.
-- **Where the code touches it:** `SentinelFM/TokenBudget.swift` —
+- **Where the code touches it:** `TainlockFM/TokenBudget.swift` —
   `SystemLanguageModelTokenCounter` wraps the API behind the `TokenCounting`
   seam; `TokenBudgetLedger` enforces caps against whatever count the
   platform returns at admission time.
@@ -429,11 +429,11 @@ deterministic input for a token-denominated budget.
   is still the count the model would actually incur at that moment, so the
   budget remains a true bound on admitted cost; a counting call that throws
   DENIES (fail closed, never estimated); on an OS without the API the
-  counter cannot be constructed at all and Assurance SENT011 makes the
+  counter cannot be constructed at all and Assurance TLK011 makes the
   unenforceable declaration loud.
 - **Tests:** `TokenBudgetTests` (throwing/negative counters deny; verdicts
   deterministic; saturation permanent), `AssuranceTokenBudgetTests`
-  (SENT011 fires exactly when a budget has no backing counter).
+  (TLK011 fires exactly when a budget has no backing counter).
 - **Device checklist:**
   - [ ] On an iOS 26.4+ device, count the same prompt twice and across a
         relaunch; confirm determinism within one model-asset version.
@@ -482,7 +482,7 @@ swiftinterfaces; every claim below is machine-checked):**
    `InstructionChannel` models exactly this channel; its own header carries
    the honest limit that package-mediated deactivation runs through the
    framework's tool path and is invisible to the channel unless the host
-   routes that tool call through Sentinel.
+   routes that tool call through Tainlock.
 4. There is **no per-call tool decision hook**: `onToolCall` exists but is a
    throwing **observer** — `(Transcript.ToolCall) async throws -> Void`,
    no verdict type, no allow/deny/confirm return. Whether a thrown error
@@ -498,16 +498,16 @@ swiftinterfaces; every claim below is machine-checked):**
 - **Confidence:** DOCUMENTED (swiftinterface) for every presence/absence
   above, under **beta 4** — what survives to the 27.0 release is INFERRED,
   which is precisely why these claims are in CI rather than in prose alone.
-- **Where the code touches it:** `Sentinel/Core/SystemSurfaceIngestion.swift`
+- **Where the code touches it:** `Tainlock/Core/SystemSurfaceIngestion.swift`
   (system-tool output enters `.untrusted` with origin recorded — the P36 OCR
   rule generalized to every system-shipped tool whose content originates
-  outside the app) and `SentinelFM/InstructionChannel.swift` (runtime-composed
+  outside the app) and `TainlockFM/InstructionChannel.swift` (runtime-composed
   instruction provenance, session taint, and deactivation gating — built
   SDK-independent; the 27-only glue is roadmap until the package can
   compile-verify against a 27 SDK).
 - **How the code stays correct if the beta surface changes:** nothing at
   runtime branches on these APIs existing — the labels and gates are
-  Sentinel-owned seams the host calls. If Apple renames or removes the
+  Tainlock-owned seams the host calls. If Apple renames or removes the
   surface, the sdk-check claims go red and this entry gets re-verified; the
   shipped behavior needs no edit (maintenance rule 4).
 - **Tests:** `SystemSurfaceIngestionTests` (system-tool labels),
@@ -625,7 +625,7 @@ boundary is built for.
   noted as possible future tooling, not built (it would be new surface).
 - **Confidence:** DOCUMENTED against the package's public README/sources as of
   2026-08-09; the package is explicitly experimental and its API may change.
-- **Where the code touches it:** `SentinelFM/InstructionChannel.swift`. The
+- **Where the code touches it:** `TainlockFM/InstructionChannel.swift`. The
   channel models exactly this instruction/deactivation channel deterministically
   (provenance-gated install, session taint, deactivation gate). **Honest limit:**
   a `Skill(allowsDeactivation: true)` the model deactivates through the
@@ -674,7 +674,7 @@ Load-bearing facts, and where the brief and the package disagree:
   code does not implement. This README-vs-source mismatch is itself evidence
   the package is unstable ("emerging and experimental patterns"); we mirror
   the CODE. The entry-count trigger is what makes the V-S3 manipulation cheap
-  (induce tool calls / pad turns to cross the count), and why Sentinel's
+  (induce tool calls / pad turns to cross the count), and why Tainlock's
   carry-forward is unconditional.
 - **Composition is outside-in**, summarization typically innermost (applied
   last): `.summarizeHistory(…).rollingWindow(entries:).droppingCompletedToolCalls()`.
@@ -691,15 +691,15 @@ Load-bearing facts, and where the brief and the package disagree:
   the compaction modifiers that extend it are the package's addition.)
 - **Confidence:** DOCUMENTED against the package sources as of 2026-08-10; the
   package is explicitly experimental and its API may change.
-- **Where the code touches it:** `SentinelFM/CompactionBoundary.swift` models
-  the taint carry-forward deterministically — Sentinel has NO dependency on the
+- **Where the code touches it:** `TainlockFM/CompactionBoundary.swift` models
+  the taint carry-forward deterministically — Tainlock has NO dependency on the
   package, mirrors no modifier at runtime, and provides only the seam the host
   calls (`ingestSummary` / `recordCompaction`). **Honest limit:** a host that
   compacts WITHOUT calling those seams, or rebuilds a new session from a
   compacted transcript with a fresh `ModelSessionTaint`, is invisible to
-  Sentinel unless it keeps one taint object across compaction (and stages any
+  Tainlock unless it keeps one taint object across compaction (and stages any
   follow-on session via `ModelSessionTaint.stage(inheriting:)`). Assurance
-  SENT017 is the declared-profile heuristic that flags the omission; the
+  TLK017 is the declared-profile heuristic that flags the omission; the
   configuration-level standing is the same as §12a and ASSUMPTIONS.md B12.
 - **Device checklist:**
   - [ ] Re-check the package on each Foundation Models release: confirm the
@@ -716,7 +716,7 @@ Load-bearing facts, and where the brief and the package disagree:
 swiftinterfaces; the machine-checkable parts are claimed below):** the
 `LanguageModel`/`LanguageModelExecutor` protocols are the first SDK seam
 where third-party code stands BETWEEN a `LanguageModelSession` and the model
-that serves it. `SentinelGuardedModel` (SentinelFM/GuardedLanguageModel.swift)
+that serves it. `TainlockGuardedModel` (TainlockFM/GuardedLanguageModel.swift)
 is built on exactly these observations:
 
 1. **The executor sees the full request before the model does.**
@@ -750,7 +750,7 @@ is built on exactly these observations:
    below) and `PrivateCloudComputeLanguageModel.contextSize` (`async
    throws`). The values observed on a 27.0 device — **8,192 on-device,
    32,768 PCC** — are MAINTAINER-VERIFIED (2026-08-09, beta device), belong
-   to the platform, and may change with model assets. Nothing in Sentinel
+   to the platform, and may change with model assets. Nothing in Tainlock
    hardcodes them: `TokenBudget` never estimated (it counts with the
    platform tokenizer or refuses — a caller sizing a budget from the context
    window should read `contextSize` at runtime), so there was no estimate to
@@ -760,14 +760,14 @@ is built on exactly these observations:
   in 5; INFERRED for 4; MAINTAINER-VERIFIED device observations for the
   concrete numbers in 5. All beta-scoped: what survives to the 27.0 release
   is re-verified by CI the day the toolchain updates.
-- **Where the code touches it:** `SentinelFM/GuardedLanguageModel.swift`
+- **Where the code touches it:** `TainlockFM/GuardedLanguageModel.swift`
   (the decorator + request rendering; compile-gated on
   `canImport(_CoreSpotlight_FoundationModels)` as the SDK-27 discriminator —
   `canImport(FoundationModels)` alone is true from SDK 26 and would break
   26.x builds; the overlay's presence is machine-watched by
   `spotlight-search-tool-present-since-27`),
-  `SentinelFM/GuardedModelBoundary.swift` (every decision, SDK-independent),
-  `SentinelFM/ToolCallingPosture.swift` (the `ToolCallingMode` kill-switch
+  `TainlockFM/GuardedModelBoundary.swift` (every decision, SDK-independent),
+  `TainlockFM/ToolCallingPosture.swift` (the `ToolCallingMode` kill-switch
   rule; the mode's exactly-three-modes shape is §12's claim).
 - **How the code stays correct if an assumption breaks:** the decorator adds
   screening only — if the loop bypasses the executor (4 wrong), tool-output
@@ -779,7 +779,7 @@ is built on exactly these observations:
   streaming gap as observable behavior), `GuardedLanguageModelTests`
   (conformance + rendering, compile-gated), `ToolCallEquivalenceTests`.
 - **Device checklist:**
-  - [ ] On an iOS/macOS 27 device: drive a `SentinelGuardedModel`-wrapped
+  - [ ] On an iOS/macOS 27 device: drive a `TainlockGuardedModel`-wrapped
         session with a tool-calling turn and confirm each loop iteration
         arrives as a fresh executor `respond` whose transcript carries the
         prior tool output (assumption 4).
@@ -867,13 +867,13 @@ behind the App Intents gate integration):
    `.alwaysAllowed`, `.requiresAuthentication`,
    `.requiresLocalDeviceAuthentication` — and `authenticationPolicy` is a
    **static declaration-time property** of the intent type, not a runtime
-   knob: Sentinel can read it and lint over it, but cannot set or change it
+   knob: Tainlock can read it and lint over it, but cannot set or change it
    for an intent at decision time.
 2. **The default is `.alwaysAllowed`, which runs "at any time, including when
    the device is locked"** (the SDK 27.0 swiftdoc doc-comment states both the
    default and the locked-device semantics verbatim). An intent that declares
    nothing is therefore invocable on a locked device — the premise of the
-   SENTA006 locked-device lint. `.requiresAuthentication` is satisfiable by
+   TLKA006 locked-device lint. `.requiresAuthentication` is satisfiable by
    ANY unlocked device in a cross-device invocation (the doc-comment's
    example: an intent started on an unlocked Apple Watch runs on a locked
    iPhone with no further prompt); only `.requiresLocalDeviceAuthentication`
@@ -883,7 +883,7 @@ behind the App Intents gate integration):
    them), and `ConfirmationConditions` carries exactly **one** public
    condition, `.lowConfidenceSource` (iOS 18+). The conditions form exists to
    let the SYSTEM decide the dialog is unnecessary when no condition applies
-   — so a **Sentinel-demanded** confirmation must map to the UNCONDITIONAL
+   — so a **Tainlock-demanded** confirmation must map to the UNCONDITIONAL
    `requestConfirmation()` form only; mapping it to the conditions form would
    hand the skip decision to code outside the gate
    (`IntentControlMapping` pins this).
@@ -893,7 +893,7 @@ behind the App Intents gate integration):
    module are UI styles (`ConfirmationActionName.custom(destructive:)`,
    `IntentChoiceOption.Style.destructive`). "Schema-derived risk, overridable
    only stricter" is not a shipping surface — risk comes from what the
-   developer declares (`IntentSchemaDefaults`, Sentinel capabilities), which
+   developer declares (`IntentSchemaDefaults`, Tainlock capabilities), which
    is exactly Principle 4's territory.
 
 - **Confidence:** the API shapes (1, 3, 4) are DOCUMENTED in the strongest
@@ -901,15 +901,15 @@ behind the App Intents gate integration):
   `sdk-check` blocks below. The default value and the locked-device/
   cross-device semantics (2) live in swiftdoc prose and runtime behavior, not
   the interface: the default is pinned by an **executable check**
-  (`SentinelFMTests/AppIntentsSchemaDefaultsTests`, which evaluates the
+  (`TainlockFMTests/AppIntentsSchemaDefaultsTests`, which evaluates the
   shipped default getter and fails if it ever stops being `.alwaysAllowed`),
   and the locked-device semantics remain DOCUMENTED-only (a doc-comment is a
   claim about system behavior this package cannot execute in CI).
-- **Where the code touches it:** `SentinelFM/AppIntentsBridge.swift`
+- **Where the code touches it:** `TainlockFM/AppIntentsBridge.swift`
   (`IntentSchemaDefaults(reading:)`, `IntentControlMapping`),
-  `SentinelFM/IntentParameterBoundary.swift` (parameter ingestion),
-  `SentinelAuditCore` (SENTA006/SENTA007 locked-device lint),
-  `SentinelDetect/Assurance.swift` (SENT015/SENT016 schema alignment).
+  `TainlockFM/IntentParameterBoundary.swift` (parameter ingestion),
+  `TainlockAuditCore` (TLKA006/TLKA007 locked-device lint),
+  `TainlockDetect/Assurance.swift` (TLK015/TLK016 schema alignment).
 - **How the code stays correct if the assumption is wrong:** a fourth
   `IntentAuthenticationPolicy` case already maps to "requires authentication"
   via `@unknown default` (fail closed); if Apple changes the default to
@@ -919,9 +919,9 @@ behind the App Intents gate integration):
   goes red and `IntentSchemaDefaults` gains a reader for it (stricter-only,
   like `authenticationPolicy` today).
 - **Tests:** `AppIntentsSchemaDefaultsTests` (default-value pin, behind
-  `canImport(AppIntents)`), `AuditRuleTests` (SENTA006/007),
-  `AssuranceSchemaAlignmentTests` (SENT015/016), `IntentControlMappingTests`
-  (Sentinel-demanded confirm never maps to the conditions form).
+  `canImport(AppIntents)`), `AuditRuleTests` (TLKA006/007),
+  `AssuranceSchemaAlignmentTests` (TLK015/016), `IntentControlMappingTests`
+  (Tainlock-demanded confirm never maps to the conditions form).
 - **Device checklist:**
   - [ ] On a locked iPhone, invoke a destructive test intent declaring
         nothing: confirm it runs (default `.alwaysAllowed` behavior).
@@ -929,7 +929,7 @@ behind the App Intents gate integration):
         Siri demands unlock on the invoked device itself.
   - [ ] `requestConfirmation(conditions: [.lowConfidenceSource])` from a
         direct in-app invocation: confirm the system may skip the dialog
-        (the reason Sentinel-demanded confirmations must not use it).
+        (the reason Tainlock-demanded confirmations must not use it).
 
 ```sdk-check
 claim: appintents-authentication-policy-exactly-three-cases
@@ -949,7 +949,7 @@ module: AppIntents
 platform: ios
 verified-sdk: 27.0
 expect: present
-# The unconditional form (what a Sentinel-demanded confirmation maps to) and
+# The unconditional form (what a Tainlock-demanded confirmation maps to) and
 # the conditions form (what the system may skip) both ship.
 regex: public func requestConfirmation\(\) async throws
 regex: public func requestConfirmation\(conditions: AppIntents(\.|::)ConfirmationConditions = \[\], actionName: AppIntents(\.|::)ConfirmationActionName = \.`continue`, dialog: AppIntents(\.|::)IntentDialog\) async throws
@@ -979,7 +979,7 @@ expect: absent
 # that word legitimately appears as a UI style on ConfirmationActionName
 # and IntentChoiceOption.Style.
 # THE UPGRADE TRIGGER (same pattern as fm-executor-channel-write-only): the
-# schema-alignment checks (SENT015/SENT016) key on authenticationPolicy
+# schema-alignment checks (TLK015/TLK016) key on authenticationPolicy
 # because it is the ONLY risk-relevant signal an intent's declaration
 # carries today. If Apple ships real schema risk metadata, this claim goes
 # red, and the alignment checks get upgraded to read it — stricter-only,
@@ -1006,7 +1006,7 @@ availability boundary:
 | Seam | Guard |
 |---|---|
 | App Intents / Foundation Models glue | `#if canImport(...)` + `@available(iOS 16+/26+)` on the extensions that read SDK types; `IntentSchemaDefaults(reading:)` maps `@unknown default` authentication policies to **requires authentication** (fail closed on future enum cases) |
-| Foundation Models token counting | `#if canImport(FoundationModels)` + `@available(iOS 26.4, macOS 26.4, visionOS 26.4, *)` on `SystemLanguageModelTokenCounter` only — the ledger logic is cross-platform; below 26.4 the counter cannot be constructed and SENT011 warns |
+| Foundation Models token counting | `#if canImport(FoundationModels)` + `@available(iOS 26.4, macOS 26.4, visionOS 26.4, *)` on `SystemLanguageModelTokenCounter` only — the ledger logic is cross-platform; below 26.4 the counter cannot be constructed and TLK011 warns |
 | LocalAuthentication | `#if canImport(LocalAuthentication)`; no error-code branches to drift across OS versions |
 | Data Protection file classes | `#if os(iOS) \|\| os(watchOS) \|\| os(tvOS) \|\| os(visionOS)` |
 | Secure Enclave | `#if canImport(CryptoKit) && canImport(Security)` + `#if targetEnvironment(simulator)` |

@@ -20,8 +20,8 @@
 # "fail" with 'no such module') can never be mistaken for the guarantees
 # holding.
 #
-# Distinct from Tests/SentinelAuditTests/Fixtures/Misuse — those are inputs
-# the SENTA lint must FLAG (they compile fine); these are programs the
+# Distinct from Tests/TainlockAuditTests/Fixtures/Misuse — those are inputs
+# the TLKA lint must FLAG (they compile fine); these are programs the
 # COMPILER must refuse.
 #
 # Usage: Scripts/check-negative-compile.sh [--self-test]
@@ -43,7 +43,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-FIXTURES_DIR="${SENTINEL_NEGCOMPILE_FIXTURES:-Tests/NegativeCompile/Fixtures}"
+FIXTURES_DIR="${TAINLOCK_NEGCOMPILE_FIXTURES:-Tests/NegativeCompile/Fixtures}"
 SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
 
 # Where the built swiftmodules live, asked of the build system rather than
@@ -61,20 +61,20 @@ resolve_modules_dir() {
     fi
 }
 
-if [ -n "${SENTINEL_NEGCOMPILE_MODULES:-}" ]; then
+if [ -n "${TAINLOCK_NEGCOMPILE_MODULES:-}" ]; then
     # Overridable so --self-test can watch the positive control catch a broken
     # module path; taken verbatim — no probing, no building — because the
     # override exists precisely to point the harness somewhere wrong.
-    MODULES_DIR="$SENTINEL_NEGCOMPILE_MODULES"
+    MODULES_DIR="$TAINLOCK_NEGCOMPILE_MODULES"
 else
-    # The fixtures type-check against the built Sentinel and SentinelFM
-    # modules (SentinelFM hosts the AppIntentsControl fixture; building it
-    # builds Sentinel transitively). Presence of the swiftmodule is the
+    # The fixtures type-check against the built Tainlock and TainlockFM
+    # modules (TainlockFM hosts the AppIntentsControl fixture; building it
+    # builds Tainlock transitively). Presence of the swiftmodule is the
     # check — the bin directory itself can exist empty before a build.
     MODULES_DIR="$(resolve_modules_dir)"
-    if [ ! -e "$MODULES_DIR/SentinelFM.swiftmodule" ]; then
-        echo "· building SentinelFM (modules not found at $MODULES_DIR)"
-        swift build --target SentinelFM
+    if [ ! -e "$MODULES_DIR/TainlockFM.swiftmodule" ]; then
+        echo "· building TainlockFM (modules not found at $MODULES_DIR)"
+        swift build --target TainlockFM
         MODULES_DIR="$(resolve_modules_dir)"
     fi
 fi
@@ -89,20 +89,20 @@ typecheck() {
 
 # ---- Self-test: watch the harness itself fail -------------------------------
 if [ "${1:-}" = "--self-test" ]; then
-    selftest_dir="$(mktemp -d -t sentinel-negcompile-selftest)"
+    selftest_dir="$(mktemp -d -t tainlock-negcompile-selftest)"
     trap 'rm -rf "$selftest_dir"' EXIT
 
     # (a) A fixture that COMPILES despite claiming it must not.
     cat > "$selftest_dir/CompilesDespiteClaim.swift" <<'EOF'
 // expected-error {{this diagnostic will never be produced}}
-import Sentinel
+import Tainlock
 func fine(value: Tainted<String>) -> TrustLevel { value.trust }
 EOF
 
     # (b) A fixture that fails, but for a DIFFERENT reason than it asserts.
     cat > "$selftest_dir/WrongReason.swift" <<'EOF'
 // expected-error {{a diagnostic about something else entirely}}
-import Sentinel
+import Tainlock
 func broken() { thisFunctionDoesNotExist() }
 EOF
 
@@ -111,11 +111,11 @@ EOF
     # than the `file:line:col: error:` shape lets the annotation match its
     # own echo and pass. This exact shape slipped the first filter.
     cat > "$selftest_dir/EchoedAnnotation.swift" <<'EOF'
-import Sentinel
+import Tainlock
 func broken() { thisFunctionDoesNotExist() } // expected-error {{error: only this annotation says this}}
 EOF
 
-    out="$(SENTINEL_NEGCOMPILE_FIXTURES="$selftest_dir" "$0" 2>&1)" && {
+    out="$(TAINLOCK_NEGCOMPILE_FIXTURES="$selftest_dir" "$0" 2>&1)" && {
         echo "✗ SELF-TEST FAILED: the harness accepted deliberately broken fixtures"
         echo "$out"
         exit 1
@@ -135,7 +135,7 @@ EOF
     # (d) A broken module path: the positive control must fail the run
     # BEFORE any fixture renders a verdict, or an environment where nothing
     # compiles would count every fixture as "refused to compile".
-    out="$(SENTINEL_NEGCOMPILE_MODULES="$selftest_dir" "$0" 2>&1)" && {
+    out="$(TAINLOCK_NEGCOMPILE_MODULES="$selftest_dir" "$0" 2>&1)" && {
         echo "✗ SELF-TEST FAILED: a broken module path did not fail the harness"
         echo "$out"
         exit 1
@@ -153,21 +153,21 @@ EOF
 fi
 
 # ---- Positive control -------------------------------------------------------
-control="$(mktemp -t sentinel-negcompile-control).swift"
+control="$(mktemp -t tainlock-negcompile-control).swift"
 cat > "$control" <<'EOF'
-import Sentinel
-import SentinelFM
-func control(sentinel: Sentinel, body: Tainted<String>) async throws {
-    try await sentinel.guardAction(
+import Tainlock
+import TainlockFM
+func control(tainlock: Tainlock, body: Tainted<String>) async throws {
+    try await tainlock.guardAction(
         intent: "op", capabilities: [], deriving: body, summary: "?") { }
 }
-// Exercises SentinelFM so a missing adapter module dies HERE, not as a
+// Exercises TainlockFM so a missing adapter module dies HERE, not as a
 // wrong-reason fixture failure.
 let mapped = IntentControlMapping.control(for: .allow)
 EOF
 if ! control_out="$(typecheck "$control")"; then
     echo "✗ HARNESS BROKEN: the positive control failed to compile — the"
-    echo "  invocation cannot see the Sentinel/SentinelFM modules, so no"
+    echo "  invocation cannot see the Tainlock/TainlockFM modules, so no"
     echo "  fixture result below would mean anything. Compiler output:"
     echo "$control_out"
     rm -f "$control"

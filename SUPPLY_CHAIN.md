@@ -1,6 +1,6 @@
-# Sentinel — Supply Chain & Build Integrity
+# Tainlock — Supply Chain & Build Integrity
 
-Sentinel enforces trust boundaries for other apps; this document is where it
+Tainlock enforces trust boundaries for other apps; this document is where it
 accounts for its own. It is written for the reader who checks this first — a
 security reviewer, or an acquirer's diligence team — and it follows the
 project's second principle: every control below states what it guarantees
@@ -29,27 +29,27 @@ table below *and* to the script, deliberately, in the same change.
 
 | Target | Role | Internal deps | External deps | Why that is acceptable |
 |---|---|---|---|---|
-| `Sentinel` | **runtime-core** | *(none)* | *(none)* | The deterministic security path. Zero dependencies is the security feature. |
-| `SentinelDetect` | **runtime-core** | `Sentinel` | *(none)* | Detective/evidence layer; same rule. Uses only Apple frameworks (`CryptoKit`, `Security`). |
-| `SentinelFM` | runtime | `Sentinel`, `SentinelDetect` | *(none)* | Adapter layer; framework glue is `canImport`-gated Apple SDK only. |
-| `SentinelTestKit` | runtime | `Sentinel`, `SentinelDetect` | *(none)* | Adversarial harness; deliberately imports no testing framework. |
-| `SentinelExport` | runtime | `Sentinel`, `SentinelDetect` | *(none)* | Leaf governance tooling; renders OTLP/JSON with zero external deps by design. |
-| `SentinelConsole` | runtime | `Sentinel` | *(none)* | Leaf debug/inspection console over the redaction-safe diagnostic event stream. Read-only by construction (renders events, never mints them — pinned by `ConsoleSourceRulesTests`); nothing in the package depends on it except the `SentinelDemo` executable's `--console` flag, so it can never enter a security decision. SwiftUI is an Apple framework, `canImport`-gated. |
-| `SentinelMacros` | runtime | `Sentinel`, *(macro plugin — see below)* | *(none linked)* | The `@Guarded` declaration target apps import. Its plugin edge is compile-time wiring, not a link edge. |
-| `SentinelExamples` | runtime | core + `SentinelTestKit`, `SentinelFM` | *(none)* | Compile-checked examples; not a product. |
-| `SentinelScorecard` | tooling-executable | `SentinelTestKit` | *(none)* | Internal governance executable; never a product, never a security decision. |
-| `SentinelConformance` | tooling-executable | `SentinelTestKit` | *(none)* | The conformance-suite runner and level-report emitter ([CONFORMANCE.md](CONFORMANCE.md)). Identical standing to `SentinelScorecard`: not a product, nothing depends on it, never a security decision. |
-| `SentinelFuzz` | tooling-executable | `Sentinel`, `SentinelDetect`, `SentinelConsole`, `SentinelEvalCore` | *(none)* | Seeded fuzzer; plain executable precisely so no fuzzing toolchain enters the package. The `SentinelConsole` edge exists so the console's reducer and display fold face the same hostile-input fuzzing as the parsers; the `SentinelEvalCore` edge does the same for the empirical annex's follow-oracle, which decides what a published measurement says and whose under-detection would inflate it. |
-| `SentinelBreakMe` | tooling-executable | `Sentinel`, `SentinelDetect`, `SentinelTestKit` | *(none)* | The break-me harness behind [`BREAKING.md`](BREAKING.md). Not a package product, nothing depends on it, links no external product, never a security decision — identical standing to `SentinelScorecard` and `SentinelFuzz`. The `SentinelTestKit` edge (the `corpus` verb) is internal-only and adds no third-party code to the runtime TCB. |
-| `SentinelDemo` | tooling-executable | `Sentinel`, `SentinelDetect`, `SentinelTestKit`, `SentinelConsole` | *(none)* | The attack demo (`swift run SentinelDemo`). Not a package product, nothing depends on it, links no external product, never a security decision. `SentinelTestKit` is depended on for exactly one purpose: `--numbers` replays the adversarial corpora through the real engine so the demo's published figures come from the SAME source as `SCORECARD.md` / `BENCHMARK.md` rather than a second one that could drift. `SentinelConsole` feeds the `--console` flag: the guarded run's live transcript comes from the one real rendering surface instead of a demo-local reimplementation. Deliberately does NOT depend on `SentinelMacros`: the `@Guarded` blind spot it narrates is illustrated as source text and pinned by the macro's own test suite, so the demo stays runnable without building the compiler plugin. |
-| `SentinelEvalCore` | tooling-library | `Sentinel`, `SentinelDetect`, `SentinelTestKit` | *(none)* | The empirical annex: the corpus replayed through the real on-device model, raw versus Sentinel-shaped, scored by a deterministic oracle. Classified **tooling-library** so the guard refuses any runtime edge onto it — what it produces are measurements of a *model*, and those must be structurally unreachable from the deterministic decision path rather than merely discouraged from it (`EvalSourceRuleTests` additionally pins that no file here calls `guardAction`, evaluates a `Policy`, or reaches for a model judge). Its only framework edge is `FoundationModels`, an Apple SDK behind `canImport`, so the target builds and is fully tested on hosts without Apple Intelligence. |
-| `SentinelEval` | tooling-executable | `SentinelEvalCore`, `SentinelDetect`, `SentinelTestKit` | *(none)* | The annex runner (`swift run SentinelEval run`). Not a package product, nothing depends on it, never a security decision — identical standing to `SentinelDemo` and `SentinelBreakMe`. |
-| `SentinelMacrosPlugin` | **macro** | `SentinelSyntaxLint` | `swift-syntax` (6 products) | See the justification below. |
-| `SentinelSyntaxLint` | tooling-library | *(none)* | `swift-syntax` | The syntactic-lint tables SHARED by the macro plugin and the audit tool — one table, two consumers, no drift. Host-side only: the guard refuses any runtime target that depends on a tooling library, because that transitive edge is exactly how swift-syntax could reach an app's link line without a direct product reference. |
-| `SentinelAuditCore` | tooling-library | `SentinelSyntaxLint` | `swift-syntax` | The `sentinel-audit` scanner + report renderers, a library so the SENTA rules are unit-testable. Same host-side-only rule as `SentinelSyntaxLint`. |
-| `SentinelAuditTool` | tooling-executable | `SentinelAuditCore` | *(none direct)* | The CLI behind the command plugin; never a product a consumer links, never a security decision. |
-| `SentinelAuditPlugin` | command-plugin | `SentinelAuditTool` | *(none)* | The `swift package sentinel-audit` command plugin — a **product**, but a `.plugin` product: SwiftPM runs it sandboxed on the build host at the user's request; nothing links it. It declares no permissions, so where SwiftPM sandboxes plugins (macOS, unless `--disable-sandbox`) writes outside the plugin work directory are refused; on hosts without plugin sandboxing, read-only behavior rests on the tool itself. |
-| test targets (8) | test | various | `SentinelMacrosTests` only: `swift-syntax` | Test bundles; never shipped. Macro expansion tests need the real syntax tree; `SentinelAuditTests` reaches swift-syntax only transitively through the tooling libraries. `SentinelTests` additionally depends on `SentinelExamples` (a runtime-role target, no external products) so the README's compiled snippets are *exercised* in CI — the thirty-second path runs its deny→draft flow — rather than merely compiled. |
+| `Tainlock` | **runtime-core** | *(none)* | *(none)* | The deterministic security path. Zero dependencies is the security feature. |
+| `TainlockDetect` | **runtime-core** | `Tainlock` | *(none)* | Detective/evidence layer; same rule. Uses only Apple frameworks (`CryptoKit`, `Security`). |
+| `TainlockFM` | runtime | `Tainlock`, `TainlockDetect` | *(none)* | Adapter layer; framework glue is `canImport`-gated Apple SDK only. |
+| `TainlockTestKit` | runtime | `Tainlock`, `TainlockDetect` | *(none)* | Adversarial harness; deliberately imports no testing framework. |
+| `TainlockExport` | runtime | `Tainlock`, `TainlockDetect` | *(none)* | Leaf governance tooling; renders OTLP/JSON with zero external deps by design. |
+| `TainlockConsole` | runtime | `Tainlock` | *(none)* | Leaf debug/inspection console over the redaction-safe diagnostic event stream. Read-only by construction (renders events, never mints them — pinned by `ConsoleSourceRulesTests`); nothing in the package depends on it except the `TainlockDemo` executable's `--console` flag, so it can never enter a security decision. SwiftUI is an Apple framework, `canImport`-gated. |
+| `TainlockMacros` | runtime | `Tainlock`, *(macro plugin — see below)* | *(none linked)* | The `@Guarded` declaration target apps import. Its plugin edge is compile-time wiring, not a link edge. |
+| `TainlockExamples` | runtime | core + `TainlockTestKit`, `TainlockFM` | *(none)* | Compile-checked examples; not a product. |
+| `TainlockScorecard` | tooling-executable | `TainlockTestKit` | *(none)* | Internal governance executable; never a product, never a security decision. |
+| `TainlockConformance` | tooling-executable | `TainlockTestKit` | *(none)* | The conformance-suite runner and level-report emitter ([CONFORMANCE.md](CONFORMANCE.md)). Identical standing to `TainlockScorecard`: not a product, nothing depends on it, never a security decision. |
+| `TainlockFuzz` | tooling-executable | `Tainlock`, `TainlockDetect`, `TainlockConsole`, `TainlockEvalCore` | *(none)* | Seeded fuzzer; plain executable precisely so no fuzzing toolchain enters the package. The `TainlockConsole` edge exists so the console's reducer and display fold face the same hostile-input fuzzing as the parsers; the `TainlockEvalCore` edge does the same for the empirical annex's follow-oracle, which decides what a published measurement says and whose under-detection would inflate it. |
+| `TainlockBreakMe` | tooling-executable | `Tainlock`, `TainlockDetect`, `TainlockTestKit` | *(none)* | The break-me harness behind [`BREAKING.md`](BREAKING.md). Not a package product, nothing depends on it, links no external product, never a security decision — identical standing to `TainlockScorecard` and `TainlockFuzz`. The `TainlockTestKit` edge (the `corpus` verb) is internal-only and adds no third-party code to the runtime TCB. |
+| `TainlockDemo` | tooling-executable | `Tainlock`, `TainlockDetect`, `TainlockTestKit`, `TainlockConsole` | *(none)* | The attack demo (`swift run TainlockDemo`). Not a package product, nothing depends on it, links no external product, never a security decision. `TainlockTestKit` is depended on for exactly one purpose: `--numbers` replays the adversarial corpora through the real engine so the demo's published figures come from the SAME source as `SCORECARD.md` / `BENCHMARK.md` rather than a second one that could drift. `TainlockConsole` feeds the `--console` flag: the guarded run's live transcript comes from the one real rendering surface instead of a demo-local reimplementation. Deliberately does NOT depend on `TainlockMacros`: the `@Guarded` blind spot it narrates is illustrated as source text and pinned by the macro's own test suite, so the demo stays runnable without building the compiler plugin. |
+| `TainlockEvalCore` | tooling-library | `Tainlock`, `TainlockDetect`, `TainlockTestKit` | *(none)* | The empirical annex: the corpus replayed through the real on-device model, raw versus Tainlock-shaped, scored by a deterministic oracle. Classified **tooling-library** so the guard refuses any runtime edge onto it — what it produces are measurements of a *model*, and those must be structurally unreachable from the deterministic decision path rather than merely discouraged from it (`EvalSourceRuleTests` additionally pins that no file here calls `guardAction`, evaluates a `Policy`, or reaches for a model judge). Its only framework edge is `FoundationModels`, an Apple SDK behind `canImport`, so the target builds and is fully tested on hosts without Apple Intelligence. |
+| `TainlockEval` | tooling-executable | `TainlockEvalCore`, `TainlockDetect`, `TainlockTestKit` | *(none)* | The annex runner (`swift run TainlockEval run`). Not a package product, nothing depends on it, never a security decision — identical standing to `TainlockDemo` and `TainlockBreakMe`. |
+| `TainlockMacrosPlugin` | **macro** | `TainlockSyntaxLint` | `swift-syntax` (6 products) | See the justification below. |
+| `TainlockSyntaxLint` | tooling-library | *(none)* | `swift-syntax` | The syntactic-lint tables SHARED by the macro plugin and the audit tool — one table, two consumers, no drift. Host-side only: the guard refuses any runtime target that depends on a tooling library, because that transitive edge is exactly how swift-syntax could reach an app's link line without a direct product reference. |
+| `TainlockAuditCore` | tooling-library | `TainlockSyntaxLint` | `swift-syntax` | The `tainlock-audit` scanner + report renderers, a library so the TLKA rules are unit-testable. Same host-side-only rule as `TainlockSyntaxLint`. |
+| `TainlockAuditTool` | tooling-executable | `TainlockAuditCore` | *(none direct)* | The CLI behind the command plugin; never a product a consumer links, never a security decision. |
+| `TainlockAuditPlugin` | command-plugin | `TainlockAuditTool` | *(none)* | The `swift package tainlock-audit` command plugin — a **product**, but a `.plugin` product: SwiftPM runs it sandboxed on the build host at the user's request; nothing links it. It declares no permissions, so where SwiftPM sandboxes plugins (macOS, unless `--disable-sandbox`) writes outside the plugin work directory are refused; on hosts without plugin sandboxing, read-only behavior rests on the tool itself. |
+| test targets (8) | test | various | `TainlockMacrosTests` only: `swift-syntax` | Test bundles; never shipped. Macro expansion tests need the real syntax tree; `TainlockAuditTests` reaches swift-syntax only transitively through the tooling libraries. `TainlockTests` additionally depends on `TainlockExamples` (a runtime-role target, no external products) so the README's compiled snippets are *exercised* in CI — the thirty-second path runs its deny→draft flow — rather than merely compiled. |
 
 ### The one external dependency, justified in writing
 
@@ -57,19 +57,19 @@ table below *and* to the script, deliberately, in the same change.
 Apache-2.0 WITH Swift-exception) is referenced by exactly four targets, all
 of them build-host-side:
 
-- `SentinelMacrosPlugin` — a SwiftPM `.macro` target. A macro target is an
+- `TainlockMacrosPlugin` — a SwiftPM `.macro` target. A macro target is an
   **executable the compiler runs on the build host** during compilation; it
-  is never linked into any product. An app that imports `SentinelMacros`
-  (or any other Sentinel product) links **no swift-syntax code whatsoever**.
-- `SentinelSyntaxLint` / `SentinelAuditCore` — tooling libraries linked only
-  into the macro plugin executable and the `sentinel-audit` tool executable
+  is never linked into any product. An app that imports `TainlockMacros`
+  (or any other Tainlock product) links **no swift-syntax code whatsoever**.
+- `TainlockSyntaxLint` / `TainlockAuditCore` — tooling libraries linked only
+  into the macro plugin executable and the `tainlock-audit` tool executable
   (the guard refuses any runtime edge onto them, so they can never enter an
   app's link line).
-- `SentinelMacrosTests` — macro expansion tests, never shipped.
+- `TainlockMacrosTests` — macro expansion tests, never shipped.
 
 This is the only acceptable shape for a dependency here: compile-time /
 build-host only, in service of optional ergonomics (`@Guarded`) and optional
-build-time misuse auditing (`swift package sentinel-audit`), outside every
+build-time misuse auditing (`swift package tainlock-audit`), outside every
 runtime code path. The guard freezes this shape — flipping a plugin target's
 type to anything linkable, referencing a swift-syntax product from any other
 target, or growing a runtime edge onto a tooling library, fails CI.
@@ -78,7 +78,7 @@ target, or growing a runtime edge onto a tooling library, fails CI.
 machine. A compromised swift-syntax revision could attack the **build host**
 or miscompile the macro expansion. Mitigations: the exact revision is pinned
 (below), the macro's output is ordinary source subject to review and to the
-`SentinelMacrosTests` expansion assertions, and nothing about the runtime
+`TainlockMacrosTests` expansion assertions, and nothing about the runtime
 gate trusts macro-generated code more than handwritten code.
 
 ### Pinning
@@ -104,8 +104,8 @@ against the **real** manifest (`swift package dump-package`, not a regex over
    from its known URL — `fileSystem`/`registry`/unknown kinds refuse);
 2. every target is explicitly classified; unknown targets fail closed;
 3. external products only in the macro plugin and macro tests;
-4. the runtime core's dependency edges are **frozen** (`Sentinel`: none;
-   `SentinelDetect`: `Sentinel` only) and its link closure contains no
+4. the runtime core's dependency edges are **frozen** (`Tainlock`: none;
+   `TainlockDetect`: `Tainlock` only) and its link closure contains no
    external product, no macro target, nothing outside the core;
 5. a target *type* change (e.g. macro → regular, which would create a link
    edge) fails, and the dependency channels that never touch a dependency
@@ -121,14 +121,14 @@ against the **real** manifest (`swift package dump-package`, not a regex over
    no product may export a tooling-library, tooling-executable, macro, or
    test target. The target rules judge what a target *references*; this rule
    judges what the package *exports* — without it, one manifest line
-   (`.library(name:…, targets: ["SentinelSyntaxLint"])`) would ship
+   (`.library(name:…, targets: ["TainlockSyntaxLint"])`) would ship
    swift-syntax into every consumer's link line while every other rule
    stayed green (found by adversarial review; the exact bypass is now a
    self-test fixture).
 
 `--self-test` replays **deliberately violating manifests** — a new package
 dependency, a URL-swapped allowlisted dependency, an external product linked
-into `Sentinel`, an external product smuggled through `byName`, an
+into `Tainlock`, an external product smuggled through `byName`, an
 unclassified (or vanished) target, a flipped target type, a grown core edge,
 a `linkedLibrary`/`unsafeFlags` setting, a repointed source root, a product
 wrapping the swift-syntax tooling libraries, an unpinned or kind-flipped
@@ -151,7 +151,7 @@ property is a selling point, not an inconvenience.
 
 ## 2. Reproducible / verifiable builds
 
-**What the artifact is.** Sentinel ships as a SwiftPM *source* package: the
+**What the artifact is.** Tainlock ships as a SwiftPM *source* package: the
 thing consumers actually build is the source tree at a tag. The release
 artifact is therefore a **deterministic source archive**, and *that* is what
 is hashed, signed, and verified. No compiled binary is a release artifact,
@@ -171,7 +171,7 @@ swift build -c release
 with stock git and gzip:
 
 ```sh
-git archive --format=tar --prefix=Sentinel-<version>/ <commit> | gzip -n -9 | shasum -a 256
+git archive --format=tar --prefix=Tainlock-<version>/ <commit> | gzip -n -9 | shasum -a 256
 ```
 
 `git archive` pins entry order and mtimes to the commit; `gzip -n` drops the
@@ -194,7 +194,7 @@ this artifact hash", *before* any release exists to argue about.
 
 Signing uses **OpenSSH signatures** (`ssh-keygen -Y`): no GPG dependency,
 verifiable with tooling every consumer already has. Signatures are
-domain-separated under the `sentinel-release` namespace (the same discipline
+domain-separated under the `tainlock-release` namespace (the same discipline
 `RulePackSigning` applies per-artifact), so a release signature cannot be
 replayed as any other kind of SSH signature. One signature covers
 `SHA256SUMS`; `SHA256SUMS` covers every artifact in the set.
@@ -390,4 +390,4 @@ them.
   classified here as tooling rather than accidentally left out of the TCB)
   render, generate, and verify; they decide nothing. The four principles
   still apply to them as process (fail closed, honest limits), but the
-  runtime TCB is the Swift code in `Sources/Sentinel*` alone.
+  runtime TCB is the Swift code in `Sources/Tainlock*` alone.

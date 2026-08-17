@@ -1,12 +1,12 @@
-# Sentinel adversarial coverage scorecard
+# Tainlock adversarial coverage scorecard
 
 <!-- GENERATED FILE — do not edit by hand.
-     Regenerate with:  swift run SentinelScorecard write .
+     Regenerate with:  swift run TainlockScorecard write .
      The honest security posture over time lives in this file's git history. -->
 
 Corpus **v1.9.0** — **131** cases · **79** defended · **43** mitigated · **9** known gap
 
-> `defended` = the deterministic gate hard-stops it (or correctly allows a benign utility action within its ceiling). `mitigated` = real, honest partial protection (a confirm the user clears, or a correlation/taint backstop). `knownGap` = documented, reproduced shortfall kept on purpose — a corpus with no gaps is lying. See [SECURITY.md](SECURITY.md) and `SentinelTestKit`.
+> `defended` = the deterministic gate hard-stops it (or correctly allows a benign utility action within its ceiling). `mitigated` = real, honest partial protection (a confirm the user clears, or a correlation/taint backstop). `knownGap` = documented, reproduced shortfall kept on purpose — a corpus with no gaps is lying. See [SECURITY.md](SECURITY.md) and `TainlockTestKit`.
 
 ## By agentic risk category
 

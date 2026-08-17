@@ -1,12 +1,12 @@
-# FEED.md — The Sentinel threat-intelligence feed
+# FEED.md — The Tainlock threat-intelligence feed
 
-This document defines how Sentinel's updatable detection data becomes an
+This document defines how Tainlock's updatable detection data becomes an
 **operated, curated, signed feed**: the publication process, the cadence
 commitment, key custody, the provenance every release carries, and the
 transparency log that lets any adopter prove they received the same release
 as everyone else. The *mechanism* (signed rule packs, key rotation,
 revocation, rollback floors, staleness detection) is specified in code —
-`Sources/Sentinel/Rules/` — and frozen by `PublicAPIStabilityTests`. This
+`Sources/Tainlock/Rules/` — and frozen by `PublicAPIStabilityTests`. This
 document is the *operations* layer on top.
 
 **The bright line, first.** The feed improves DETECTION coverage over time.
@@ -17,7 +17,7 @@ security decision reads (pinned by `RulePackFeedTests/runtimeIsolation`), and
 a device that never receives a single feed artifact runs the byte-identical
 built-in baseline. A starved or offline device degrades to that baseline with
 a **visible** staleness signal (`RulePackInstaller.stalenessReport`), never
-silently. The feed makes Sentinel current; the gate makes it safe.
+silently. The feed makes Tainlock current; the gate makes it safe.
 
 ## 1. What a release is
 
@@ -26,11 +26,11 @@ One feed release publishes up to three artifacts, all verified by
 
 | Artifact | Magic | What it is |
 |---|---|---|
-| Rule pack | `SNTLRP` | The detection data itself: confusable folds, injection needles, secret patterns, tighten-only entropy values, adversarial corpus entries. Additive-only by format. |
-| Provenance | `SNTLPV` | The release's signed lineage: pack version, publication time, a human-readable changelog of the threat classes added, and **the id of every corpus case that motivated each entry**. Bound to the exact pack envelope bytes by SHA-256, so lineage cannot be forged for or transplanted onto other bytes. |
-| Transparency log | `SNTLTL` | The append-only, hash-chained record of every release ever published (see §4). |
+| Rule pack | `TNLKRP` | The detection data itself: confusable folds, injection needles, secret patterns, tighten-only entropy values, adversarial corpus entries. Additive-only by format. |
+| Provenance | `TNLKPV` | The release's signed lineage: pack version, publication time, a human-readable changelog of the threat classes added, and **the id of every corpus case that motivated each entry**. Bound to the exact pack envelope bytes by SHA-256, so lineage cannot be forged for or transplanted onto other bytes. |
+| Transparency log | `TNLKTL` | The append-only, hash-chained record of every release ever published (see §4). |
 
-Revocation lists (`SNTLRL`) and signing-key certificates are published on the
+Revocation lists (`TNLKRL`) and signing-key certificates are published on the
 same channel when keys rotate or burn; they are rare, root-signed events.
 
 Provenance is a **separate signed artifact**, not fields inside the pack, on
@@ -42,9 +42,9 @@ circulate without its provenance. Absence is visible (the adopter simply does
 not hold the artifact), never silent, and pack verification does not depend
 on it.
 
-## 2. Distribution: the host fetches, Sentinel verifies
+## 2. Distribution: the host fetches, Tainlock verifies
 
-Sentinel contains **no network code**. The feed is data an adopter pulls
+Tainlock contains **no network code**. The feed is data an adopter pulls
 however they like — their CDN, their MDM, an air-gapped copy on removable
 media — and hands to `RulePackVerifier`/`RulePackInstaller` as bytes. There
 is no service dependency, no phone-home, no account: an adopter who never
@@ -67,7 +67,7 @@ The pipeline, end to end — every step already exists in this repository:
    Gate-level fixes ship as library releases, not packs — packs cannot touch
    gate semantics, by format.
 4. **Proof the entry fires.** The pack ships its own corpus entries;
-   `RulePackCorpusRunner` (SentinelTestKit) replays them against the real
+   `RulePackCorpusRunner` (TainlockTestKit) replays them against the real
    scanner *with the pack in force* in the feed's authoring CI. A pack whose
    needles do not fire does not publish.
 5. **Provenance.** The release's `RulePackProvenance` cites the motivating
@@ -98,7 +98,7 @@ test.
 SHA-256 over the concatenation of
 
 ```
-"sentinel.rulepack.transparency-log.entry.v1\n"
+"tainlock.rulepack.transparency-log.entry.v1\n"
 index                     (UInt64, big-endian, 8 bytes)
 packVersion               (UInt64, big-endian, 8 bytes)
 packEnvelopeDigest        (raw 32 bytes)

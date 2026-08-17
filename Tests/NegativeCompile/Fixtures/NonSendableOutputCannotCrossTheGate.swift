@@ -6,12 +6,12 @@
 //
 // expected-error {{type 'UnsendableReceipt' does not conform to the 'Sendable' protocol}}
 
-import Sentinel
+import Tainlock
 
 final class UnsendableReceipt { var note = "" }
 
-func misuse(sentinel: Sentinel, body: Tainted<String>) async throws -> UnsendableReceipt {
-    try await sentinel.guardAction(
+func misuse(tainlock: Tainlock, body: Tainted<String>) async throws -> UnsendableReceipt {
+    try await tainlock.guardAction(
         intent: "SendSummaryIntent",
         capabilities: [.externalSideEffect],
         deriving: body,

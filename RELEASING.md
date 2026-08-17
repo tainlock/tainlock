@@ -1,4 +1,4 @@
-# Releasing Sentinel
+# Releasing Tainlock
 
 The release process in one place, by reference — the authoritative detail for
 each step lives where it always did ([`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md) for
@@ -25,7 +25,7 @@ purpose — the signing key never touches CI.
    the corpus and regenerates [`SCORECARD.md`](SCORECARD.md) and
    [`BENCHMARK.md`](BENCHMARK.md) — CI fails on staleness, but run it before
    tagging anyway; the tag should never race a regeneration.
-4. Version surfaces agree: `SentinelVersion.library` (semver) matches the tag
+4. Version surfaces agree: `TainlockVersion.library` (semver) matches the tag
    about to be cut, and any stable-API or wire-format change already updated
    [`API_STABILITY.md`](API_STABILITY.md) / [`SPEC.md`](SPEC.md) in the commit
    that made the change (their standing same-commit rules).

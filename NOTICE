@@ -1,4 +1,4 @@
-Sentinel — deterministic trust-boundary guardrails for App Intents +
+Tainlock — deterministic trust-boundary guardrails for App Intents +
 Foundation Models on Apple platforms.
 
 Copyright 2025–2026 Sanjay Kumar
@@ -9,7 +9,7 @@ of the License in the LICENSE file at the root of this repository or at
 
     http://www.apache.org/licenses/LICENSE-2.0
 
-The adversarial attack corpus (Sources/SentinelTestKit/AttackCorpus.swift,
+The adversarial attack corpus (Sources/TainlockTestKit/AttackCorpus.swift,
 EgressCorpus.swift, and the mutation/harness code around them) is a
 first-class licensed artifact under the same terms: reuse and citation are
 welcome. See TRADEMARK.md for the naming policy.

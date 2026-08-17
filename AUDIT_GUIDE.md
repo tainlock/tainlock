@@ -1,4 +1,4 @@
-# Auditing Sentinel in one hour
+# Auditing Tainlock in one hour
 
 The reading order for a first-time reviewer — a security engineer, an
 acquirer's counsel, or a contributor deciding whether the project's claims
@@ -6,7 +6,7 @@ survive contact. Every artifact below already exists; this guide only orders
 them so diligence takes an hour, not a week of discovering which document
 answers what. It adds no claims of its own.
 
-One framing note before the clock starts: Sentinel's posture is that **honest
+One framing note before the clock starts: Tainlock's posture is that **honest
 limits outrank bold claims**. You will find "known gap", "detection, not
 prevention", and "assumption, could be false" throughout. That is the design
 working, not the design failing — weigh what is claimed, not what a README
@@ -15,7 +15,7 @@ would usually imply.
 ## The hour
 
 **1. [`REGISTER.md`](REGISTER.md) — 10 min.** The DEFENDED / MITIGATED /
-KNOWN-GAP register: what Sentinel stops, what it only degrades, what it
+KNOWN-GAP register: what Tainlock stops, what it only degrades, what it
 explicitly does not stop, each row naming its control and its test. Its gap
 list cannot silently go stale — `RegisterFreshnessTests` fails CI if a
 `knownGap` corpus case or a not-fully-defended egress case is missing from it.
@@ -48,8 +48,8 @@ explains why a library cannot honestly be scored by agent benchmarks.
 invitation to falsify the four break claims:
 
 ```bash
-swift run SentinelBreakMe        # oracles judge what the app DID, not what the gate said
-swift run SentinelDemo           # the headline attack, ground truth read from a socket
+swift run TainlockBreakMe        # oracles judge what the app DID, not what the gate said
+swift run TainlockDemo           # the headline attack, ground truth read from a socket
 ```
 
 Both harnesses run their own `selftest` against a deliberately defeated gate —

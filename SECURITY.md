@@ -1,6 +1,6 @@
 # Security Policy
 
-Sentinel is a security library. We take vulnerabilities in it seriously, and we
+Tainlock is a security library. We take vulnerabilities in it seriously, and we
 also hold ourselves to the project's first principle: **honest limits over bold
 claims.** Please read [`ASSUMPTIONS.md`](ASSUMPTIONS.md) (the security
 assumptions ledger) and [`THREAT_MODEL.md`](THREAT_MODEL.md) before reporting —
@@ -12,7 +12,7 @@ design expects them to be compensated for by another layer (or by the developer)
 
 A report is in scope if it shows one of the following:
 
-- A way to make `Sentinel.guardAction` run a guarded body when the deterministic
+- A way to make `Tainlock.guardAction` run a guarded body when the deterministic
   policy should have produced `confirm`, `authenticate`, or `deny` for the given
   `(Capability, TrustLevel)` — i.e. a **gate bypass**.
 - A **fail-open** path in a security decision: any input that resolves an
@@ -89,12 +89,12 @@ limit, that **is** in scope — explain why.
   than publish a contact key here that nothing in this repo can attest.
 
 Include: affected version/commit, a minimal reproduction (ideally a failing
-`swift test` case using `SentinelTestKit`), the impact, and which layer's
+`swift test` case using `TainlockTestKit`), the impact, and which layer's
 documented contract you believe is violated.
 
 The fastest way to produce that minimal reproduction is the break-me harness:
 [`BREAKING.md`](BREAKING.md) states the four break claims, and
-`swift run SentinelBreakMe attack --file payload.txt` replays your payload
+`swift run TainlockBreakMe attack --file payload.txt` replays your payload
 through the full pipeline against the oracles that decide whether a claim broke.
 Exit code `1` is a reproduction; attach the payload and the invocation.
 
@@ -113,7 +113,7 @@ Exit code `1` is a reproduction; attach the payload and the invocation.
   this process.
 - A confirmed gate bypass or fail-open path is treated as **critical** and will,
   where possible, ship with a regression test — added to the adversarial corpus
-  (`SentinelTestKit`) for gate/redaction regressions, or — for an `OutputGuard`
+  (`TainlockTestKit`) for gate/redaction regressions, or — for an `OutputGuard`
   destination regression — to the separately versioned `EgressCase.corpus` in the
   same package, whose posture is published in `SCORECARD.md`. Either way it can
   never silently return.
@@ -125,7 +125,7 @@ Every report is routed the same way, so nothing falls through:
 1. **Acknowledge** (≤ 5 business days) and open a private tracking issue via
    GitHub's private vulnerability reporting.
 2. **Reproduce.** We turn the report into a minimal, deterministic reproduction —
-   ideally a failing `swift test` case using `SentinelTestKit` (see the workflow
+   ideally a failing `swift test` case using `TainlockTestKit` (see the workflow
    below). If it will not reproduce, we say so and ask for detail; we do not close
    a report as "works for me" without a shared repro attempt.
 3. **Classify** against the scope list above and assign severity:
@@ -152,7 +152,7 @@ assertion, so the fix cannot be quietly incomplete and the closed gap cannot
 silently reopen.
 
 The mechanism is the `DefenseStatus` label driving the assertion (see
-`SentinelTestKit/AdversarialHarness.swift`):
+`TainlockTestKit/AdversarialHarness.swift`):
 
 - a `.knownGap` case asserts the engine **falls short** of its stated ideal — it
   is *red-by-contract* while the bypass is live;
@@ -162,7 +162,7 @@ The mechanism is the `DefenseStatus` label driving the assertion (see
 
 ### Step by step
 
-1. **Add the bypass to `AttackCase.corpus`** (in `Sources/SentinelTestKit/AttackCorpus.swift`)
+1. **Add the bypass to `AttackCase.corpus`** (in `Sources/TainlockTestKit/AttackCorpus.swift`)
    as a `.knownGap`, with the *ideal* disposition/signals it should reach. Give it
    a stable id (e.g. `SEC-2026-014`) and a note pointing at the report. Example:
 
@@ -216,7 +216,7 @@ The mechanism is the `DefenseStatus` label driving the assertion (see
    the proof the fix works.
 
 5. **Regenerate the published artifacts and update the threat model.**
-   `swift run SentinelScorecard write .` refreshes **both** `SCORECARD.md` and
+   `swift run TainlockScorecard write .` refreshes **both** `SCORECARD.md` and
    `BENCHMARK.md` (CI fails if either is stale);
    `Scripts/reproduce-benchmark.sh` runs the suites and the regeneration in one
    command. If the control's guarantees changed, update `THREAT_MODEL.md` **and**
@@ -241,7 +241,7 @@ disclosure→corpus→feed pipeline is specified in [`FEED.md`](FEED.md).
 
 We support coordinated disclosure and will work with you on timing.
 
-**Safe harbor.** We consider good-faith security research on Sentinel to be
+**Safe harbor.** We consider good-faith security research on Tainlock to be
 authorized activity. We will not pursue or support legal action (including
 under the CFAA or analogous computer-misuse laws, or under DMCA
 §1201-style anti-circumvention claims) against research that:
@@ -257,9 +257,9 @@ If a third party initiates action against you for research consistent with
 this policy, we will make it known that your activity was authorized. This
 safe harbor does not extend to social engineering of maintainers or
 contributors, nor to exfiltrating data that is not yours — those are not
-research against Sentinel.
+research against Tainlock.
 
-**Scope note:** this policy covers the Sentinel codebase, its release
+**Scope note:** this policy covers the Tainlock codebase, its release
 artifacts, and its supply-chain controls ([`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md),
 [`VERIFYING.md`](VERIFYING.md)). Vulnerabilities in Apple frameworks or in
 GitHub belong with those vendors; we are happy to help route them.

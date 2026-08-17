@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// MUST NOT COMPILE. A Sentinel-demanded confirmation maps only to the
+// MUST NOT COMPILE. A Tainlock-demanded confirmation maps only to the
 // UNCONDITIONAL `requestConfirmation()` form: the `conditions:` form of the
 // App Intents API authorizes the SYSTEM to skip the dialog, and a skippable
 // confirmation is not the confirmation the gate demanded. `AppIntentsControl`
@@ -12,6 +12,6 @@
 //
 // expected-error {{extra argument 'conditions' in call}}
 
-import SentinelFM
+import TainlockFM
 
 let control = AppIntentsControl.unconditionalConfirmation(reason: "r", conditions: [])

@@ -8,10 +8,10 @@
 //
 // expected-error {{argument type 'String' does not conform to expected type 'TaintCarrying'}}
 
-import Sentinel
+import Tainlock
 
-func misuse(sentinel: Sentinel, rawEmailBody: String) async throws {
-    try await sentinel.guardAction(
+func misuse(tainlock: Tainlock, rawEmailBody: String) async throws {
+    try await tainlock.guardAction(
         intent: "SendSummaryIntent",
         capabilities: [.externalSideEffect],
         deriving: rawEmailBody,

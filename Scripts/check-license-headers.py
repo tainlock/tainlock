@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Sentinel license-header guard.
+"""Tainlock license-header guard.
 
 Asserts that every tracked code file carries the project's SPDX license
 identifier, so the licensing of each source artifact — the adversarial corpus

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Generate a Software Bill of Materials for the Sentinel package.
+"""Generate a Software Bill of Materials for the Tainlock package.
 
 Output is SPDX 2.3 JSON covering:
   - the root package (version from `git describe`, license from LICENSE),
@@ -39,7 +39,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-TOOL_NAME = "sentinel-generate-sbom"
+TOOL_NAME = "tainlock-generate-sbom"
 TOOL_VERSION = "1.0.0"
 
 # License facts. The root LICENSE file is Apache-2.0; swift-syntax ships
@@ -53,7 +53,7 @@ DEPENDENCY_LICENSES = {
 def load_guard_policy(scripts_dir):
     """Import the dependency guard's policy tables (hyphenated filename)."""
     path = scripts_dir / "check-dependencies.py"
-    spec = importlib.util.spec_from_file_location("sentinel_dep_guard", path)
+    spec = importlib.util.spec_from_file_location("tainlock_dep_guard", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

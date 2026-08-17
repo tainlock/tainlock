@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# Sign a Sentinel release: the artifact set (via its SHA256SUMS) and,
+# Sign a Tainlock release: the artifact set (via its SHA256SUMS) and,
 # optionally, the git tag.
 #
 # Signing uses OpenSSH signatures (`ssh-keygen -Y`) — shipped with macOS,
 # no GPG dependency, verifiable with stock tooling (see VERIFYING.md).
-# The signature namespace is domain-separated ("sentinel-release") so a
+# The signature namespace is domain-separated ("tainlock-release") so a
 # release signature can never be replayed as any other kind of SSH
 # signature, and vice versa.
 #
@@ -15,7 +15,7 @@
 # Key handling (mirrors the RulePackSigning posture — the signing key is
 # disposable, the trust anchor is the COMMITTED public-key list):
 #   - the PRIVATE key lives outside the repository
-#     ($SENTINEL_SIGNING_KEY or ~/.config/sentinel/release-signing-key);
+#     ($TAINLOCK_SIGNING_KEY or ~/.config/tainlock/release-signing-key);
 #     it is never committed and never leaves the maintainer's machine —
 #     CI has no signing secret;
 #   - the PUBLIC key is committed to RELEASE_SIGNING_KEYS (allowed-signers
@@ -36,9 +36,9 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
-key="${SENTINEL_SIGNING_KEY:-$HOME/.config/sentinel/release-signing-key}"
-namespace="sentinel-release"
-principal="sentinel-release"
+key="${TAINLOCK_SIGNING_KEY:-$HOME/.config/tainlock/release-signing-key}"
+namespace="tainlock-release"
+principal="tainlock-release"
 
 if [ "${1:-}" = "--init" ]; then
     if [ -e "$key" ]; then
@@ -84,14 +84,14 @@ fi
 
 if [ ! -f "$key" ]; then
     echo "error: signing key not found at $key — run Scripts/sign-release.sh" \
-         "--init (or set SENTINEL_SIGNING_KEY)" >&2
+         "--init (or set TAINLOCK_SIGNING_KEY)" >&2
     exit 1
 fi
 
 if [ "${1:-}" = "--tag" ]; then
     tag="${2:?usage: sign-release.sh --tag <tagname>}"
     git -C "$repo_root" -c gpg.format=ssh -c user.signingkey="$key" \
-        tag -s "$tag" -m "Sentinel $tag"
+        tag -s "$tag" -m "Tainlock $tag"
     echo "created signed tag: $tag"
     echo
     echo "next: Scripts/make-release-artifact.sh dist   # named after the tag"

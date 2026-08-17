@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Sentinel documentation link guard.
+"""Tainlock documentation link guard.
 
 Asserts that every RELATIVE link in the tracked Markdown docs points at a file
 git actually tracks, so the governance/audit reading path (AUDIT_GUIDE.md →

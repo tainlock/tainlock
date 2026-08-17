@@ -9,10 +9,10 @@
 //
 // expected-error {{missing argument for parameter 'inputs' in call}}
 
-import Sentinel
+import Tainlock
 
-func misuse(sentinel: Sentinel) async throws {
-    try await sentinel.guardAction(
+func misuse(tainlock: Tainlock) async throws {
+    try await tainlock.guardAction(
         intent: "SendSummaryIntent",
         capabilities: [.externalSideEffect],
         summary: "Send?"

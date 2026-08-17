@@ -1,12 +1,12 @@
-# Sentinel release signing keys (OpenSSH allowed-signers format).
+# Tainlock release signing keys (OpenSSH allowed-signers format).
 #
 # Consumers verify releases against this list — see VERIFYING.md; the
 # release process that produces the signatures is Scripts/sign-release.sh
 # and is documented in SUPPLY_CHAIN.md.
 #
-# Format (one key per line — namespace "sentinel-release" covers artifact
+# Format (one key per line — namespace "tainlock-release" covers artifact
 # sets, "git" is the namespace git hardwires for signed tags):
-#   sentinel-release namespaces="sentinel-release,git" ssh-ed25519 AAAA...
+#   tainlock-release namespaces="tainlock-release,git" ssh-ed25519 AAAA...
 #
 # Rules:
 #   - Keys are only ever APPENDED. A rotated-out key keeps its line so past

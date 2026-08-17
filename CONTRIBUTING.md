@@ -1,6 +1,6 @@
-# Contributing to Sentinel
+# Contributing to Tainlock
 
-Thank you for considering a contribution. Sentinel is a **security** library whose
+Thank you for considering a contribution. Tainlock is a **security** library whose
 value is its conservatism, so contributions are held to an unusually strict bar.
 Please read this whole file and [`CLAUDE.md`](CLAUDE.md) before opening a PR.
 
@@ -25,7 +25,7 @@ regardless of how useful it seems.
 ## Development setup
 
 ```bash
-swift build          # builds all six library products (Sentinel, SentinelDetect, SentinelTestKit, SentinelFM, SentinelExport, SentinelMacros)
+swift build          # builds all six library products (Tainlock, TainlockDetect, TainlockTestKit, TainlockFM, TainlockExport, TainlockMacros)
 swift test           # runs the full Swift Testing suite
 swift test --enable-code-coverage   # for coverage work on security-critical paths
 ```
@@ -71,10 +71,10 @@ will not be merged:
 ## Testing philosophy
 
 `AppIntentsTesting` proves an intent does the right thing on good input.
-`SentinelTestKit` proves it does **not** do the wrong thing on adversarial input.
+`TainlockTestKit` proves it does **not** do the wrong thing on adversarial input.
 The adversarial corpus is the most important test asset in the project — grow it,
 keep it discriminating (cases must be able to *fail*), and give each case a
-Sentinel agentic-risk category (`AgenticRisk`); the external OWASP/ATLAS/NIST
+Tainlock agentic-risk category (`AgenticRisk`); the external OWASP/ATLAS/NIST
 mapping is derived from it automatically — see [`BENCHMARK.md`](BENCHMARK.md).
 
 Ongoing assurance is CI-enforced by a dedicated **red-team** job:
@@ -85,7 +85,7 @@ Ongoing assurance is CI-enforced by a dedicated **red-team** job:
   mutations of a payload (re-encode, add zero-width, swap a homoglyph, resplit
   tokens) never weaken a verdict. A mutation that slips past is a caught
   regression: add the mutated form as a corpus case.
-- **Coverage scorecard** — `swift run SentinelScorecard write .` regenerates the
+- **Coverage scorecard** — `swift run TainlockScorecard write .` regenerates the
   committed [`SCORECARD.md`](SCORECARD.md) (per agentic risk category + attack class:
   defended/mitigated/knownGap) **and** the measured external-taxonomy view in
   [`BENCHMARK.md`](BENCHMARK.md). CI fails if either is stale, so the honest

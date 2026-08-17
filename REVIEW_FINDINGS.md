@@ -1,5 +1,7 @@
 # Code-review findings — historical record
 
+> **The project was renamed Sentinel → Tainlock in August 2026; entries below predate the rename and keep the old names verbatim.**
+>
 > **This file is an archive, not the current posture.** It records earlier review
 > passes as they were written at the time; individual entries below have since been
 > superseded. For what Sentinel guarantees TODAY read [`REGISTER.md`](REGISTER.md)

@@ -1,9 +1,9 @@
 # The Deterministic Agent-Action Gate — Specification
 
 **Version:** 0.1 (draft) · **Policy format version:** 1 · **Status:** seed of an
-open standard, reference implementation is [Sentinel](./README.md).
+open standard, reference implementation is [Tainlock](./README.md).
 
-> This document describes the Sentinel model **independently of Swift, Apple
+> This document describes the Tainlock model **independently of Swift, Apple
 > platforms, or any single runtime**. It defines a small, deterministic trust
 > model — provenance, capabilities, dispositions, and a strictest-wins policy —
 > that any language or agent runtime can implement to get the same core
@@ -444,12 +444,12 @@ the other; the decision core itself never leaves a process.)
 
 | Field | Bytes | Value |
 |---|---|---|
-| magic | 7 | `53 4E 54 4C 50 56 00` (`"SNTLPV\0"`) |
+| magic | 7 | `53 4E 54 4C 50 56 00` (`"TNLKPV\0"`) |
 | format | 1 | `0x01`; any other value MUST be refused (`unsupportedEnvelopeFormat`) |
 | signature | 64 | Ed25519 over the domain-separated message below |
 | payload | ≤ 1 MiB | the persisted-label record, UTF-8 JSON |
 
-The signed message is `"sentinel.provenance-envelope.v1\n" ‖ payload`. The
+The signed message is `"tainlock.provenance-envelope.v1\n" ‖ payload`. The
 domain prefix is unique to this artifact type and MUST NOT be reused for any
 other signing surface — domain separation is what stops an envelope signature
 verifying as some other signed artifact under the same key.
@@ -530,10 +530,10 @@ listed commands, with an explicit statement of what no level implies.
 
 ## 10. Reference implementation
 
-[Sentinel](./README.md) is the reference implementation (Swift, Apple platforms).
-Mapping of spec concepts to Sentinel symbols:
+[Tainlock](./README.md) is the reference implementation (Swift, Apple platforms).
+Mapping of spec concepts to Tainlock symbols:
 
-| Spec concept | Sentinel symbol |
+| Spec concept | Tainlock symbol |
 |---|---|
 | Trust level | `TrustLevel` |
 | Provenance-carrying value | `Tainted<Value>` / `declassify` |
@@ -543,7 +543,7 @@ Mapping of spec concepts to Sentinel symbols:
 | Rule / policy | `Rule` / `Policy` (`decide`, `strictDefault`) |
 | Serialized policy | `PolicyDocument` / `PolicyRule` |
 | Loading + versioning | `PolicyDocument.load(from:)` / `PolicyFormatError` |
-| Version surface | `SentinelVersion` |
+| Version surface | `TainlockVersion` |
 
 ---
 

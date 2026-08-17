@@ -1,6 +1,6 @@
-# Sentinel — Positioning & Roadmap
+# Tainlock — Positioning & Roadmap
 
-> Where Sentinel sits relative to Apple's own agentic-security primitives, why it
+> Where Tainlock sits relative to Apple's own agentic-security primitives, why it
 > stays **complementary** rather than competing, and how that complementarity is
 > designed to survive Apple's platform maturing underneath it. Read alongside
 > [SPEC.md](SPEC.md) (the model), [API_STABILITY.md](API_STABILITY.md) (the
@@ -9,11 +9,11 @@
 
 ## The one-sentence position
 
-**Sentinel is the deterministic policy-and-evidence layer that sits *above*
+**Tainlock is the deterministic policy-and-evidence layer that sits *above*
 Apple's agentic-security primitives — it respects and consumes what the platform
 declares, only ever makes decisions *stricter*, and produces the tamper-evident
 record the platform does not.** It is not a replacement for anything Apple ships,
-and it is architected so that as Apple's primitives mature, Sentinel keeps adding
+and it is architected so that as Apple's primitives mature, Tainlock keeps adding
 value at a layer Apple has not occupied.
 
 ## What Apple shipped, and the gap
@@ -42,43 +42,43 @@ layer that turns primitives into an enforced boundary:
   can present; an audit store that cannot commit a high-risk decision);
 - an **honest, versioned adversarial benchmark** to measure any of it.
 
-Sentinel is exactly that layer. Apple provides the hooks; Sentinel provides the
+Tainlock is exactly that layer. Apple provides the hooks; Tainlock provides the
 policy, the provenance, and the proof.
 
 ## The complementarity contract
 
-Three rules govern how Sentinel relates to the platform. They are not marketing —
+Three rules govern how Tainlock relates to the platform. They are not marketing —
 they are enforced by the architecture and the tests.
 
-### 1. Sentinel only ever tightens
+### 1. Tainlock only ever tightens
 
-Sentinel's schema/auth bridge (`SentinelFM`'s `IntentSchemaDefaults`, alongside
-`DeviceOwnerAuthenticator` and `IntentSentinelHost`) reads Apple's declared
+Tainlock's schema/auth bridge (`TainlockFM`'s `IntentSchemaDefaults`, alongside
+`DeviceOwnerAuthenticator` and `IntentTainlockHost`) reads Apple's declared
 protections and folds them into the policy as a **stricter-only floor**,
 via the same strictest-wins combinator that governs every rule (see [SPEC.md
 §5–6](SPEC.md)). An App Intent that Apple marks as requiring authentication can
-be raised to `authenticate` (or denied) by Sentinel — it can **never** be lowered
+be raised to `authenticate` (or denied) by Tainlock — it can **never** be lowered
 below what Apple asked for. Concretely: the floor merges with `Disposition.strictest`,
-so a platform demand is a lower bound Sentinel can only exceed. If Apple's
-primitive already covers a case, Sentinel adds nothing there — and that is the
+so a platform demand is a lower bound Tainlock can only exceed. If Apple's
+primitive already covers a case, Tainlock adds nothing there — and that is the
 correct outcome, not a redundancy to remove.
 
-### 2. Sentinel respects the platform as the source of truth for platform facts
+### 2. Tainlock respects the platform as the source of truth for platform facts
 
-Sentinel does not re-implement device authentication, confirmation UI, on-device
+Tainlock does not re-implement device authentication, confirmation UI, on-device
 model inference, OCR, or transcription. It **consumes** what the platform
 produces: `LAContext` for authentication, the host's confirmation surface, the
 host's extracted media text, the App Intents schema. Where the platform reports a
-fact — device lock state, checkpoint availability, spend — Sentinel treats that
+fact — device lock state, checkpoint availability, spend — Tainlock treats that
 report as authoritative input to a deterministic decision, and documents the
 failure mode when the platform service is absent (see the Apple-dependency
 fail-closed map in [THREAT_MODEL.md](THREAT_MODEL.md)).
 
-### 3. Sentinel keeps its trusted computing base free of platform lock-in
+### 3. Tainlock keeps its trusted computing base free of platform lock-in
 
 The decision *model* ([SPEC.md](SPEC.md) §3–§7) is platform-agnostic — it is
 specified without reference to any Apple API, which is what makes it
-implementable elsewhere — and the `Sentinel` target has **zero third-party
+implementable elsewhere — and the `Tainlock` target has **zero third-party
 runtime dependencies** (the package's only dependency, swift-syntax, is a
 compile-time macro plugin and never links into a runtime target).
 
@@ -87,12 +87,12 @@ Be precise about the rest, because a reader will check: the core target is
 gate's own path among them: every guarded call binds its decision with
 SHA-256 — so the core target does not compile on Linux today. CryptoKit ships
 on all four declared platforms (iOS 17+, macOS 14+, visionOS 1+, watchOS 10+),
-so "builds everywhere" means everywhere Sentinel *targets*, not Linux. What the
+so "builds everywhere" means everywhere Tainlock *targets*, not Linux. What the
 separation does buy is (a) SDK-version churn is confined to the adapter targets
-(`SentinelFM`) behind `#if canImport(...)`, so a Foundation Models API change
+(`TainlockFM`) behind `#if canImport(...)`, so a Foundation Models API change
 cannot move the gate, and (b) for the **core target** a port would have to swap
 in a crypto shim, not disentangle a policy engine from a framework — a claim
-that holds for `Sentinel` only; the detect layer is Apple-shaped beyond crypto
+that holds for `Tainlock` only; the detect layer is Apple-shaped beyond crypto
 (see the Linux section below).
 
 ## Linux / server-side Swift: assessed, deferred
@@ -134,29 +134,29 @@ fact**:
 ## How this survives Apple maturing the platform
 
 The explicit design bet is that Apple's primitives will get **better and more
-numerous** over time. Sentinel is positioned to *benefit* from that, not be
+numerous** over time. Tainlock is positioned to *benefit* from that, not be
 displaced by it, because it operates one layer up:
 
-| If Apple ships… | Sentinel's response | Why it stays complementary |
+| If Apple ships… | Tainlock's response | Why it stays complementary |
 |---|---|---|
-| Richer intent risk metadata | Consume it as additional policy floor inputs (stricter-only) | Apple *declares* risk; Sentinel *decides and records* on it deterministically |
-| A first-party confirmation/auth flow improvement | Adopt it through the existing `SentinelHost` seam; delete any now-redundant shim | Sentinel never owned the UI; it owns the *decision to require it* |
+| Richer intent risk metadata | Consume it as additional policy floor inputs (stricter-only) | Apple *declares* risk; Tainlock *decides and records* on it deterministically |
+| A first-party confirmation/auth flow improvement | Adopt it through the existing `TainlockHost` seam; delete any now-redundant shim | Tainlock never owned the UI; it owns the *decision to require it* |
 | Real `Transcript`/`Tool` interception hooks | Move the adapter onto the official hook; the gate is unchanged | The gate is deterministic Swift independent of the seam it is fed from |
-| A platform provenance/taint concept | Bridge it in as trusted input; keep Sentinel's worst-in⇒out model as the fail-closed backstop | Platform provenance will be best-effort; a deterministic over-approximation still bounds the laundering it cannot see |
-| A platform audit/evidence facility | Anchor Sentinel's hash chain to it; export to it via `SentinelExport` | Sentinel's value is the *tamper-evident chain + policy attribution*, not the storage |
+| A platform provenance/taint concept | Bridge it in as trusted input; keep Tainlock's worst-in⇒out model as the fail-closed backstop | Platform provenance will be best-effort; a deterministic over-approximation still bounds the laundering it cannot see |
+| A platform audit/evidence facility | Anchor Tainlock's hash chain to it; export to it via `TainlockExport` | Tainlock's value is the *tamper-evident chain + policy attribution*, not the storage |
 
-The through-line: **Apple owns platform mechanisms; Sentinel owns the
+The through-line: **Apple owns platform mechanisms; Tainlock owns the
 deterministic policy decision, the cross-cutting provenance, and the evidence.**
 Those are library concerns, not OS concerns, and they remain valuable no matter
 how good the primitives get. If Apple ever ships an equivalent *deterministic
-policy layer*, Sentinel's honest response is to become a thin adapter over it or
+policy layer*, Tainlock's honest response is to become a thin adapter over it or
 to retire the overlapping part — and the four-invariant model in
 [SPEC.md](SPEC.md) is written so that a migration like that is describable rather
 than a rewrite.
 
 ## Deprecation & convergence strategy
 
-Sentinel treats *convergence with the platform* as a first-class, planned outcome,
+Tainlock treats *convergence with the platform* as a first-class, planned outcome,
 not a threat:
 
 - **Shims are labelled and disposable.** Any code that exists only to fill a
@@ -169,7 +169,7 @@ not a threat:
   but on no *adapter* and no SDK-version-sensitive API, so removing a shim when
   the platform closes a gap can never destabilize it.
 - **Overlap is resolved toward the platform.** When an Apple primitive fully
-  subsumes a Sentinel convenience, Sentinel deprecates the convenience and
+  subsumes a Tainlock convenience, Tainlock deprecates the convenience and
   documents the platform equivalent — it does not compete to keep surface area.
   Smaller surface is the goal (see CLAUDE.md).
 - **The standard outlives the adapter.** The portable model and wire format
@@ -193,7 +193,7 @@ honest limits gate everything (see CONTRIBUTING.md).
 - Signed, additive-only detection **rule packs**.
 - **Versioned, portable policy format** (`PolicyDocument`) with a migrate-or-reject
   contract — the subject of this line of work.
-- Governance: `SentinelExport` (OTel GenAI spans, replay), COMPLIANCE mapping,
+- Governance: `TainlockExport` (OTel GenAI spans, replay), COMPLIANCE mapping,
   the enforced performance budget, and the API-stability enforcement test.
 
 ### Next (toward v1.0 — freeze the contract)
@@ -202,7 +202,7 @@ honest limits gate everything (see CONTRIBUTING.md).
   [API_STABILITY.md](API_STABILITY.md)); the enforcement test is already in place.
 - **Promote SPEC.md from draft toward a citable specification**, with published
   cross-implementation conformance test vectors (§9).
-- **End-to-end validation of `SentinelFM`** on a real iOS 26 device/simulator as
+- **End-to-end validation of `TainlockFM`** on a real iOS 26 device/simulator as
   the SDK stabilizes; move adapters onto official seams as they ship.
 - Broaden the adversarial corpus and continue converting `.knownGap` cases as
   hardening lands (the scorecard is meant to move honestly).
@@ -211,11 +211,11 @@ honest limits gate everything (see CONTRIBUTING.md).
 
 - **Policy-interop bridge** (Cedar / OPA-Rego / XACML) as a *separate* build-time
   converter — translate `PolicyDocument` to/from external policy languages for
-  organizations standardizing on one. Evaluation stays Sentinel's deterministic
+  organizations standardizing on one. Evaluation stays Tainlock's deterministic
   engine; the bridge is not a runtime authority, and no policy-engine dependency
   enters the core (see COMPLIANCE.md "Future optional work").
 - **OTLP forwarding adapter** — a thin transport for the zero-dependency OTLP/JSON
-  `SentinelExport` already emits; kept out of the package so the core never links
+  `TainlockExport` already emits; kept out of the package so the core never links
   a telemetry stack.
 - **Additional platform adapters** if a second runtime implements the SPEC —
   proving the model is genuinely platform-agnostic.
@@ -268,7 +268,7 @@ stays a decision rather than a memory.
 - **No "tamper-proof" claim.** The audit chain is tamper-*evident*; that framing
   is a feature, not a limitation to market away.
 - **No competing with the OS on device security, UI, or model inference.** Those
-  are the platform's; Sentinel layers on them.
+  are the platform's; Tainlock layers on them.
 - **No growth of the public API "for convenience."** Smaller surface is more
   auditable and more acquirable.
 

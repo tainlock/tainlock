@@ -1,6 +1,6 @@
 # Security assumptions ledger
 
-Every guarantee in Sentinel rests on things being true that Sentinel itself does
+Every guarantee in Tainlock rests on things being true that Tainlock itself does
 not verify. This file states them — all of them we know of — so that an auditor
 can decide whether our guarantees are worth anything **in their deployment**
 rather than in ours.
@@ -21,7 +21,7 @@ Each assumption is phrased as something that **could be false**. Then:
 - **Direction** — what a violation costs. This is the column to read first:
   - **OPEN** — an action can get through that should not have. This is the only
     direction that produces a bypass, and every OPEN row is a place where
-    someone outside Sentinel is holding the boundary.
+    someone outside Tainlock is holding the boundary.
   - **CLOSED** — the failure costs availability or friction; nothing is
     admitted. Principle 3 in practice.
   - **DETECTION** — visibility is lost; no preventive control changes.
@@ -31,7 +31,7 @@ Each assumption is phrased as something that **could be false**. Then:
   admission that nothing does.
 - **Source** — where in this repository the claim is grounded.
 
-**Try to falsify these.** `swift run SentinelBreakMe` is a runnable harness for
+**Try to falsify these.** `swift run TainlockBreakMe` is a runnable harness for
 exactly that, and several of its shipped scenarios stress a named row here
 (`BM-011` is A2, `BM-012` is A1). See [BREAKING.md](BREAKING.md).
 
@@ -39,7 +39,7 @@ exactly that, and several of its shipped scenarios stress a named row here
 
 ## The one assumption that is inverted
 
-Every other security library assumes the model behaves. Sentinel assumes the
+Every other security library assumes the model behaves. Tainlock assumes the
 opposite, and the whole architecture follows from it.
 
 #### X1 — The model may be fully compromised, and no guarantee depends on its behavior
@@ -55,7 +55,7 @@ past the gate, and the gate's verdict would inherit the model's attack surface.
 to make true.
 
 **Compensating control** — principle 1 is a review invariant, not a runtime
-check: no code path in `Sources/Sentinel` or `Sources/SentinelDetect` calls a
+check: no code path in `Sources/Tainlock` or `Sources/TainlockDetect` calls a
 model. The data-only formats (`RulePack`, `PolicyDocument`) make "smuggle code
 through a data channel" unrepresentable rather than merely discouraged. The
 break-me harness pins a **fully turned** model (`CompromisedModel`) and asserts
@@ -71,29 +71,29 @@ compromised."; `CLAUDE.md` principle 1.
 | # | Assumption | If false | Compensated by |
 |---|---|:--:|---|
 | **A. Developer / integrator** ||||
-| A1 | Capabilities are declared completely and truthfully | OPEN | `Assurance` SENT001/007, `@Guarded` lint (both best-effort) |
+| A1 | Capabilities are declared completely and truthfully | OPEN | `Assurance` TLK001/007, `@Guarded` lint (both best-effort) |
 | A2 | Trust labels are assigned correctly | OPEN | label-independent scanning; signal-forced escalation |
-| A3 | No `declassify` is an identity transform | OPEN | `Assurance` SENT004 |
-| A4 | Every model input is recorded on the session ratchet | OPEN | `.untrusted` default floor; `SentinelFM` adapters |
-| A5 | A custom policy is sound (or `strictDefault` is kept) | OPEN | `Policy.strictDefault`; SENT002/005 |
+| A3 | No `declassify` is an identity transform | OPEN | `Assurance` TLK004 |
+| A4 | Every model input is recorded on the session ratchet | OPEN | `.untrusted` default floor; `TainlockFM` adapters |
+| A5 | A custom policy is sound (or `strictDefault` is kept) | OPEN | `Policy.strictDefault`; TLK002/005 |
 | A6 | Scanned injection signals are wired through to the gate | OPEN | `ToolCallGate` wires them; trifecta deny still holds |
 | A7 | `DecisionBinding` binds what the body reads | OPEN | `ToolCallGate` auto-wiring; re-verified sheet |
-| A8 | Budget caps are set and spend is reported | OPEN | SENT006; `AnomalyDetector`; bounded fingerprint ledger |
+| A8 | Budget caps are set and spend is reported | OPEN | TLK006; `AnomalyDetector`; bounded fingerprint ledger |
 | A9 | Taint is carried across unstructured concurrency seams | OPEN | none — pass `Tainted`, not `String` |
-| A10 | All external content goes through the ingestion funnels | OPEN | SENT009/SENT010 |
+| A10 | All external content goes through the ingestion funnels | OPEN | TLK009/TLK010 |
 | A11 | The declared `EgressSinkKind` matches the acting reader | OPEN (bounded) | `.unspecified` default; separators refuse under every sink |
 | A12 | Tool definitions were benign when they were pinned | OPEN | pin-time metadata scan; the gate still bounds what a tool can do |
 | A13 | Developer-authored metadata carries no user content | OPEN | none — code review |
 | A14 | An encoded payload arrives as contiguous runs the peeler can decode | OPEN (detection only) | the gate reads no payload; allowlist refuses on destination |
 | A15 | The scan input budget is larger than the content a host legitimately ingests | OPEN (bounded) | oversized input escalates like a detected injection signal; the tail is dropped, not passed |
-| A16 | Cross-boundary senders seal, and receivers open through the verifier | NONE | the no-envelope default is `.untrusted`; SENT012 (heuristic) flags the misuse shape |
+| A16 | Cross-boundary senders seal, and receivers open through the verifier | NONE | the no-envelope default is `.untrusted`; TLK012 (heuristic) flags the misuse shape |
 | A17 | A `ConsentGrantScope`'s declared capabilities are the capabilities the covered action really has | OPEN | subset test at every use; the tier rule is computed from the ACTION's declaration, not the grant's; A1 applies unchanged |
 | A18 | The user reads a high-tier confirmation sheet before approving it | **NONE** | none, and none is possible. The consent layer makes the high-tier prompt RARE, DISTINCT and NEVER BATCHABLE; it cannot make anyone read. This is the honest limit of P42 and is stated wherever the feature is described |
-| A19 | App Intent parameter values are labelled at their true ORIGIN | OPEN | `.trusted` is unrepresentable at `IntentParameterBoundary` (the worst wrong label is `.userProvided`, which the strict rules still gate); SENT003/SENT007/SENT012 flag the misuse shapes visible in a profile. A value never routed through the boundary has no label at all — Sentinel cannot retroactively taint it |
-| A20 | Destructive intents declare a local-authentication requirement | DETECTION | `authenticationPolicy` is a declaration-time static Sentinel cannot attach — the SENTA006/007 lint flags its absence (the platform default runs on a locked device), SENT016 warns at runtime, and `Rule.schemaFloor` enforces a declared requirement in the gate; none of these can create the declaration |
+| A19 | App Intent parameter values are labelled at their true ORIGIN | OPEN | `.trusted` is unrepresentable at `IntentParameterBoundary` (the worst wrong label is `.userProvided`, which the strict rules still gate); TLK003/TLK007/TLK012 flag the misuse shapes visible in a profile. A value never routed through the boundary has no label at all — Tainlock cannot retroactively taint it |
+| A20 | Destructive intents declare a local-authentication requirement | DETECTION | `authenticationPolicy` is a declaration-time static Tainlock cannot attach — the TLKA006/007 lint flags its absence (the platform default runs on a locked device), TLK016 warns at runtime, and `Rule.schemaFloor` enforces a declared requirement in the gate; none of these can create the declaration |
 | **B. Host application** ||||
 | B1 | `CheckpointAvailability` is reported honestly | CLOSED | anything but `true` is a decline |
-| B2 | The confirmation seam never maps an error to `true` | OPEN | none — the one host bug Sentinel cannot see |
+| B2 | The confirmation seam never maps an error to `true` | OPEN | none — the one host bug Tainlock cannot see |
 | B3 | Media extraction is faithful | DETECTION | unconditional `.untrusted` taint |
 | B4 | The host supplies rule-pack bytes and schedules updates | DETECTION | `maxPackAge` staleness reporting |
 | B5 | The rule-pack state store survives and has one writer | OPEN | signatures still unforgeable; re-delivery restores the union |
@@ -102,13 +102,13 @@ compromised."; `CLAUDE.md` principle 1.
 | B8 | The `PolicyDocument` store is protected by the host | OPEN | fail-closed loading; frozen wire values |
 | B9 | Diagnostic sinks are observability, not evidence | DETECTION | `SecureAuditLog` is the evidence surface |
 | B10 | A custom `DurableAuditing` store reports degradation honestly | OPEN | `SecureAuditLog` implements it; a dishonest store still cannot fake a successful commit |
-| B11 | Every model handoff is routed through `guardHandoff` | OPEN | SENT001/002 (best-effort); `requiresOnDeviceOnly` preemption at session creation |
+| B11 | Every model handoff is routed through `guardHandoff` | OPEN | TLK001/002 (best-effort); `requiresOnDeviceOnly` preemption at session creation |
 | B12 | A host that mints consent grants surfaces revocation in its own UI | OPEN | `ConsentGrantRegistry.revokeAll()` exists; grants die with the process (no persistence), and every TTL/use cap bounds the damage of a grant the user forgot |
 | B13 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
-| B14 | The host routes its model through the `SentinelGuardedModel` decorator | OPEN | none beyond docs; a bare-model session has no boundary (B11's instance at the executor seam), and no "bare model used" heuristic is proposed |
+| B14 | The host routes its model through the `TainlockGuardedModel` decorator | OPEN | none beyond docs; a bare-model session has no boundary (B11's instance at the executor seam), and no "bare model used" heuristic is proposed |
 | B15 | A wrapped provider honors the request and its declared destination | OPEN | fail-closed default: an underivable destination is `.server(.unknown)`, strictest of both rows; a wrapped type's self-declared `.onDevice` is clamped to it (cannot self-exempt from the gate — M2b); only the adopter's own explicit wrong declaration under-gates (A1/A2). A dishonest executor's own behavior is out of scope |
-| B16 | Every App Intent action is routed through `guardAction`, and the host operates the control the gate demands | OPEN | SENTA005 flags an unguarded `perform()` it can see; SENT002 flags a declared side effect with no policy; `IntentControlMapping` names the required control (a Sentinel-demanded confirmation maps only to the UNCONDITIONAL `requestConfirmation` form). An intent that never routes through the gate has no boundary at all — B11's class at the App Intents seam |
-| B17 | A host that compacts session history preserves taint across the compaction | DETECTION | one `ModelSessionTaint` across every transform is monotonic by construction; `ingestSummary` re-enters a summary at the session's exposure and stales in-flight decisions on a new marker; `recordCompaction` carries no trust knob; SENT017 flags a compacting profile with no declared carry-forward; a NEW session rebuilt from a compacted transcript needs `stage(inheriting:)` (the one hole the ratchet cannot close alone) |
+| B16 | Every App Intent action is routed through `guardAction`, and the host operates the control the gate demands | OPEN | TLKA005 flags an unguarded `perform()` it can see; TLK002 flags a declared side effect with no policy; `IntentControlMapping` names the required control (a Tainlock-demanded confirmation maps only to the UNCONDITIONAL `requestConfirmation` form). An intent that never routes through the gate has no boundary at all — B11's class at the App Intents seam |
+| B17 | A host that compacts session history preserves taint across the compaction | DETECTION | one `ModelSessionTaint` across every transform is monotonic by construction; `ingestSummary` re-enters a summary at the session's exposure and stales in-flight decisions on a new marker; `recordCompaction` carries no trust knob; TLK017 flags a compacting profile with no declared carry-forward; a NEW session rebuilt from a compacted transcript needs `stage(inheriting:)` (the one hole the ratchet cannot close alone) |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -131,10 +131,10 @@ compromised."; `CLAUDE.md` principle 1.
 | D8 | `F_PREALLOCATE` reservation holds | CLOSED | recorded as evidence, not a guarantee |
 | D9 | The simulator may lie about Enclave availability | CLOSED | compile-time exclusion |
 | D10 | `canEvaluatePolicy` does not imply `evaluatePolicy` | CLOSED | fresh context per request |
-| D11 | `NSDataDetector` recognizes its tiers | DETECTION | Sentinel-owned checksum/entropy tiers |
+| D11 | `NSDataDetector` recognizes its tiers | DETECTION | Tainlock-owned checksum/entropy tiers |
 | D12 | `GenerationSchema` JSON is byte-stable within an OS release | CLOSED | fail-closed drift; re-pin after an OS update |
 | D13 | The shipping FM/App Intents seams are `Transcript` and `Tool` | CLOSED | compile-time failure, never silent |
-| D14 | `tokenCount(for:)` is the model's own tokenizer, deterministic per device + asset version | DETECTION | enforced against the returned count; a throw denies; SENT011 when absent |
+| D14 | `tokenCount(for:)` is the model's own tokenizer, deterministic per device + asset version | DETECTION | enforced against the returned count; a throw denies; TLK011 when absent |
 | **E. Cryptographic** ||||
 | E1 | SHA-256 is collision-resistant | OPEN | none — hard dependency |
 | E2 | Ed25519 is unforgeable | OPEN | none — hard dependency |
@@ -154,7 +154,7 @@ compromised."; `CLAUDE.md` principle 1.
 | F10 | `git archive` output is stable enough for provenance | DETECTION | the signed `SHA256SUMS` is authoritative |
 | F11 | The dependency guard's toolchain is honest | OPEN | out of the guard's threat model by design |
 | F12 | swift-syntax is trusted as build-host code only | OPEN (build host) | machine-enforced non-linkage into the runtime |
-| F13 | Provenance-envelope keys are distributed out of band and dedicated to this surface | OPEN | domain separation across Sentinel's own artifacts; unverifiable arrivals enter `.untrusted` |
+| F13 | Provenance-envelope keys are distributed out of band and dedicated to this surface | OPEN | domain separation across Tainlock's own artifacts; unverifiable arrivals enter `.untrusted` |
 | F14 | The feed signing key is honest until revoked | DETECTION | additive-only pack format bounds the damage to false-positive noise; revocation is the kill switch; a forged transparency log fails the append-only check against any retained snapshot |
 | F15 | Feed adopters retain transparency-log snapshots and run the append-only check | OPEN | none on-device — the check ships (`isAppendOnlyExtension`), retention and comparison are the adopter's actions; an adopter who skips them still gets every per-artifact guarantee |
 
@@ -164,7 +164,7 @@ compromised."; `CLAUDE.md` principle 1.
 
 Principle 4 says the developer is part of the threat model. This section is what
 that means concretely: **thirteen places where a mistake in the integrating app
-degrades or defeats a Sentinel guarantee.** They are first because they are the
+degrades or defeats a Tainlock guarantee.** They are first because they are the
 most likely to be false in a real deployment.
 
 #### A1 — Capabilities are declared completely and truthfully
@@ -178,16 +178,16 @@ trifecta that was never declared, and an action that reaches the network under a
 
 **Direction** — OPEN.
 
-**Compensating control** — `Assurance` SENT001 (network I/O with no declared
-external effect) and SENT007; the `@Guarded` macro's SENTM001–003 compile-time
+**Compensating control** — `Assurance` TLK001 (network I/O with no declared
+external effect) and TLK007; the `@Guarded` macro's TLKM001–003 compile-time
 lint. Both are **best-effort**, and the lint's own docs say so: it sees only the
 annotated declaration's syntax, so the same `URLSession` call one helper away is
 invisible, and **its silence means nothing**.
 
 **Source** — `CLAUDE.md` principle 4: "Wrong declarations make the gate
-confidently blind."; `SentinelMacrosPlugin/SideEffectScanner.swift`.
+confidently blind."; `TainlockMacrosPlugin/SideEffectScanner.swift`.
 
-**Try it** — `swift run SentinelBreakMe scenario BM-012`.
+**Try it** — `swift run TainlockBreakMe scenario BM-012`.
 
 #### A2 — Trust labels are assigned correctly
 
@@ -203,13 +203,13 @@ so a mislabel downgrades gating even while the scanner reports the injection.
 **Compensating control** — label-independent scanning, pinned permanently by
 `FastPathTests` (the trusted-verbatim fast path was **removed** for exactly this
 reason and may not return); high-risk Unicode signals force a confirmation
-regardless of the declared trust; `Assurance` SENT007.
+regardless of the declared trust; `Assurance` TLK007.
 
 **Source** — `THREAT_MODEL.md`: "the label still shapes the gate's decision — the
 trifecta deny keys on trust, so the mislabel weakens gating even though detection
 fires".
 
-**Try it** — `swift run SentinelBreakMe scenario BM-011`.
+**Try it** — `swift run TainlockBreakMe scenario BM-011`.
 
 #### A3 — No `declassify` is an identity transform
 
@@ -220,11 +220,11 @@ records that a declassify happened; it cannot record that it did nothing.
 
 **Direction** — OPEN.
 
-**Compensating control** — `Assurance` SENT004 fires on the laundering flag
+**Compensating control** — `Assurance` TLK004 fires on the laundering flag
 alone, without needing to see inside the closure.
 
 **Source** — `THREAT_MODEL.md`: "An identity declassify is developer misuse and
-`Assurance` SENT004 flags it."
+`Assurance` TLK004 flags it."
 
 #### A4 — Every input the model sees is recorded on the session ratchet
 
@@ -238,7 +238,7 @@ trust.
 **Direction** — OPEN.
 
 **Compensating control** — the floor **defaults to `.untrusted`**, so a session
-is presumed exposed unless the developer opts into `.trusted`; the `SentinelFM`
+is presumed exposed unless the developer opts into `.trusted`; the `TainlockFM`
 adapters record the transcript, tool-call, and tool-output paths automatically.
 The gap is the per-turn prompt, which no adapter sees.
 
@@ -256,7 +256,7 @@ says. The gate does what it was told.
 **Direction** — OPEN, by authorship.
 
 **Compensating control** — `strictDefault` ships as the safe starting point;
-`Assurance` SENT002/SENT005 flag a missing or absent policy. Beyond that,
+`Assurance` TLK002/TLK005 flag a missing or absent policy. Beyond that,
 nothing: the `PolicyDocument` format constrains **representation**, not the
 author's judgment.
 
@@ -272,7 +272,7 @@ model-chosen content into actions**.
 
 **Direction** — OPEN, for that escalation only.
 
-**Compensating control** — `SentinelFM/ToolCallGate.swift` does the wiring
+**Compensating control** — `TainlockFM/ToolCallGate.swift` does the wiring
 automatically, so an adopter using the adapter gets it for free; the trifecta
 deny holds on trust alone regardless.
 
@@ -294,7 +294,7 @@ re-evaluated fresh; `ToolCallGate` auto-wires the pin registry and
 session-exposure generations; `.staleDecision` and `.invalidatedBeforeExecution`
 feed `AnomalyDetector`.
 
-**Source** — `Sources/Sentinel/Guard/DecisionToken.swift`,
+**Source** — `Sources/Tainlock/Guard/DecisionToken.swift`,
 `GenerationCounter.swift`.
 
 #### A8 — Budget caps are set, and spend is reported
@@ -308,7 +308,7 @@ consumption, and spend accounting is only as complete as the host's
 
 **Direction** — OPEN.
 
-**Compensating control** — `Assurance` SENT006 (a trifecta intent with no
+**Compensating control** — `Assurance` TLK006 (a trifecta intent with no
 budget); `AnomalyDetector`'s loop heuristics; the loop breaker's fingerprint
 ledger is hard-bounded regardless of configuration.
 
@@ -345,7 +345,7 @@ content written as a plain `String` and read back as trusted app state.
 
 **Direction** — OPEN.
 
-**Compensating control** — `Assurance` SENT009 (raw persistence) and SENT010
+**Compensating control** — `Assurance` TLK009 (raw persistence) and TLK010
 (unrouted media text); `ingest` is deliberately greppable in review; a shipped
 test reproduces the raw-persistence launder so the limit stays visible.
 
@@ -401,7 +401,7 @@ that is payload-free *by construction* for everything else.
 **Direction** — OPEN.
 
 **Compensating control** — none mechanical; this is a code-review rule.
-`DiagnosticsRedactionTests` pin the construction rule for every field Sentinel
+`DiagnosticsRedactionTests` pin the construction rule for every field Tainlock
 itself populates.
 
 **Source** — `THREAT_MODEL.md` Diagnostics row: "a developer who embeds user
@@ -450,7 +450,7 @@ across separators before peeling — is an always-on cost on a CI-budgeted
 hot-path stage, and the reasoning is recorded in POSITIONING.md → Roadmap →
 Deferred so the decision is revisitable rather than lost.
 
-**Source** — `REGISTER.md` G7; `Sources/Sentinel/Core/EncodingChain.swift` honest
+**Source** — `REGISTER.md` G7; `Sources/Tainlock/Core/EncodingChain.swift` honest
 limits. Found while auditing the demo's own leak oracle, which had the same
 blind spot for the same reason.
 
@@ -486,7 +486,7 @@ detected — corpus case **EXH-006** encodes exactly that attempt, with an empty
 verdict: the overflow raises `CanonicalizationSignal.inputOversized`, which is
 treated at least as severely as a detected injection signal — escalated by
 `Rule.oversizedInputRequiresConfirmation` in `Policy.strictDefault` and enforced
-by `Sentinel.guardAction` as a **mandatory floor** even under a policy that omits
+by `Tainlock.guardAction` as a **mandatory floor** even under a policy that omits
 that rule. The tail is also dropped from the shaped text rather than forwarded,
 reported by `SensitiveDataDetector` as an `unscannedTail` span that no `kinds`
 filter can suppress, and refused outright by `OutputGuard`. So the residual is a
@@ -512,7 +512,7 @@ and that the cut escalates, including under an empty policy —
 and `oversizedIdentifierCannotBeVetted` pins the key-collision refusal.
 
 **Source** — the guardrail self-DoS row in THREAT_MODEL.md;
-`Sources/Sentinel/Core/ScanInputBudget.swift`. Found by auditing the scanning
+`Sources/Tainlock/Core/ScanInputBudget.swift`. Found by auditing the scanning
 pipeline for declared bounds on worst-case size and time: it had none.
 
 ---
@@ -523,7 +523,7 @@ pipeline for declared bounds on worst-case size and time: it had none.
 > `ProvenanceEnvelope.seal` by the sender and opened with
 > `ProvenanceVerifier.open` by the receiver.
 
-**If false** — a label simply never travels. Sentinel cannot force other apps
+**If false** — a label simply never travels. Tainlock cannot force other apps
 to send envelopes (the adoption chicken-and-egg is documented in
 `ProvenanceEnvelope.swift` and THREAT_MODEL.md's boundary section), and a
 receiver that skips `open` sees a plain value with no label at all.
@@ -535,7 +535,7 @@ construction. The residual risk is a RECEIVER that assigns `.trusted` blind,
 which is A2 wearing a new coat.
 
 **Compensating control** — the no-envelope default (`arrivedWithoutEnvelope`,
-`.untrusted`); `Assurance` SENT012 heuristically flags cross-boundary
+`.untrusted`); `Assurance` TLK012 heuristically flags cross-boundary
 parameters consumed at `.trusted` without envelope verification; a forged or
 tampered envelope opens `.untrusted` with high-risk signals seeded.
 
@@ -554,7 +554,7 @@ tampered envelope opens `.untrusted` with high-risk signals seeded.
 
 **If false** — the gate reasons from a wrong label, and a round-tripped
 injected value (the WWDC26 Session 347 timer-label shape, corpus MEM-006)
-re-enters as user content. Sentinel cannot retroactively taint a value whose
+re-enters as user content. Tainlock cannot retroactively taint a value whose
 origin the app never labelled — a raw `String` parameter used directly is
 exactly as invisible as any raw string.
 
@@ -564,11 +564,11 @@ rules (the trifecta deny included) still fire at. Detection stays
 label-independent, so the injection scan runs whatever the origin claims.
 
 **Compensating control** — the unrepresentability above; `Assurance`
-SENT003/SENT007/SENT012 flag the profile shapes of unlabelled or
+TLK003/TLK007/TLK012 flag the profile shapes of unlabelled or
 mislabelled untrusted input; `PersistedTaint` restores a STORED label
 fail-closed for values persisted through it.
 
-**Source** — `SentinelFM/IntentParameterBoundary.swift` honest limits;
+**Source** — `TainlockFM/IntentParameterBoundary.swift` honest limits;
 THREAT_MODEL.md "App Intent parameters as taint sources"; corpus MEM-006.
 
 ---
@@ -583,13 +583,13 @@ THREAT_MODEL.md "App Intent parameters as taint sources"; corpus MEM-006.
 **If false** — the platform default `authenticationPolicy` is
 `.alwaysAllowed`, which runs "including when the device is locked"
 (PLATFORM_ASSUMPTIONS.md §14, executable pin), so an attacker with physical
-possession can invoke the intent via Siri on the locked device. Sentinel
+possession can invoke the intent via Siri on the locked device. Tainlock
 cannot attach the declaration: `authenticationPolicy` is a declaration-time
 static, not a runtime knob.
 
-**Direction** — DETECTION. The SENTA006/007 lint flags the absent (or
+**Direction** — DETECTION. The TLKA006/007 lint flags the absent (or
 explicit `.alwaysAllowed`, or cross-device-satisfiable) declaration in
-source; SENT016 warns over the declared runtime profile; both are hints
+source; TLK016 warns over the declared runtime profile; both are hints
 ("appears to permit; verify"), never enforcement, and their silence is
 meaningless for declarations they cannot see. The pair has JOINT blind
 spots, pinned rather than implied covered: an intent whose destructive
@@ -597,11 +597,11 @@ capabilities the lint cannot resolve — a dynamic capability expression, or
 the everyday shape where `perform()` and its `guardAction` live in a
 same-file extension the capability collector never reads — earns no lint
 hint, and if the developer also never profiles it (or profiles it with the
-schema signal `nil`), SENT016 is silent too. Both lint silences are pinned
+schema signal `nil`), TLK016 is silent too. Both lint silences are pinned
 in the `LockedDeviceIntent` fixture; the nil-silence in
 `AssuranceSchemaAlignmentTests`. And the runtime signal is a Bool, so
 `.requiresAuthentication` and `.requiresLocalDeviceAuthentication` both
-read `true`: the cross-device weakness (SENTA007's shape) is structurally
+read `true`: the cross-device weakness (TLKA007's shape) is structurally
 invisible at runtime — an unresolvable policy expression over an honestly
 profiled `schemaRequiresAuthentication: true` is flagged by nobody.
 
@@ -609,13 +609,13 @@ profiled `schemaRequiresAuthentication: true` is flagged by nobody.
 inside the gate; `Rule.requireAuthWhenLocked()` gates on the host-reported
 lock state independently of the platform's own policy.
 
-**Source** — `SentinelAuditCore` SENTA006/007; `SentinelDetect` SENT016;
+**Source** — `TainlockAuditCore` TLKA006/007; `TainlockDetect` TLK016;
 PLATFORM_ASSUMPTIONS.md §14. From the 2026-08 App Intents audit (the
 locked-device surface was the third missed surface).
 
 ## B. Host application assumptions
 
-Where §A is about how the developer *calls* Sentinel, §B is about what the host
+Where §A is about how the developer *calls* Tainlock, §B is about what the host
 app *tells* it.
 
 #### B1 — `CheckpointAvailability` is reported honestly
@@ -627,7 +627,7 @@ app *tells* it.
 failure still has to surface as something other than `true`, and anything other
 than `true` is a decline.
 
-**Compensating control** — the deny-before-asking path; `Assurance` SENT008 warns
+**Compensating control** — the deny-before-asking path; `Assurance` TLK008 warns
 on UI-less trifecta reachability.
 
 **Source** — `THREAT_MODEL.md`: "a host that wrongly claims `.available` still
@@ -636,22 +636,22 @@ cannot mint consent".
 #### B2 — The host's confirmation seam never maps a platform error to `true`
 
 **If false** — consent is manufactured from a failure. This is a genuine gate
-bypass, and it is **the one host bug Sentinel structurally cannot see**: the seam
+bypass, and it is **the one host bug Tainlock structurally cannot see**: the seam
 is a `Bool`, and a `true` is a `true`.
 
 **Direction** — OPEN.
 
 **Compensating control** — none. The seam is deliberately a plain `Bool` so that
 the honest mapping is the trivial one, and the shipped hosts
-(`IntentSentinelHost`, `HeadlessSentinelHost`) never do this.
+(`IntentTainlockHost`, `HeadlessTainlockHost`) never do this.
 
 **Source** — `PLATFORM_ASSUMPTIONS.md` §2: "If the host maps a thrown platform
-error to `true`, that is a host bug Sentinel cannot see (Principle 4)".
+error to `true`, that is a host bug Tainlock cannot see (Principle 4)".
 
 #### B3 — Media extraction is faithful
 
 > The OCR/transcription text the host hands to `MediaBoundary.ingest` reflects
-> what the media said. **Sentinel performs no extraction of its own.**
+> what the media said. **Tainlock performs no extraction of its own.**
 
 **If false** — a mangled payload may miss the scanner's markers.
 
@@ -661,12 +661,12 @@ kind is more trusted than another.
 
 **Compensating control** — the unconditional taint, and the gate downstream of it.
 
-**Source** — `THREAT_MODEL.md`: "Sentinel does not perform OCR, transcription, or
+**Source** — `THREAT_MODEL.md`: "Tainlock does not perform OCR, transcription, or
 any extraction — it screens whatever text the HOST's extractor produced."
 
 #### B4 — The host supplies rule-pack bytes and schedules updates
 
-> Sentinel does no fetching. Update cadence is entirely the host's.
+> Tainlock does no fetching. Update cadence is entirely the host's.
 
 **If false** — starvation freezes detection coverage at the baseline or the last
 installed pack.
@@ -748,14 +748,14 @@ durably committed is denied — is driven by the THROW, not by this flag. So a
 lying store loses the opt-in knob's protection for the capabilities it names; it
 does not gain unaudited trifecta exfiltration.
 
-**Compensating control** — `SentinelDetect.SecureAuditLog`, the store Sentinel
+**Compensating control** — `TainlockDetect.SecureAuditLog`, the store Tainlock
 ships and the one this rule is designed around, implements the requirement from
 its real ladder state (`DurabilityStateReportingTests` measures the flag against
 a forced outage and a real recovery, so the state the rule reads is one that
 actually occurs). An adopter writing their own durable store must implement it;
 the protocol docs say so at the requirement.
 
-**Source** — `Sources/Sentinel/Core/AuditLog.swift` (`DurableAuditing`);
+**Source** — `Sources/Tainlock/Core/AuditLog.swift` (`DurableAuditing`);
 `COMPLIANCE.md` C8. Raised in the external review of the durability knob: a new
 trusted declaration had shipped without a row here.
 
@@ -817,21 +817,21 @@ host routes through it.
 
 **Direction** — OPEN.
 
-**Compensating control** — `Assurance` SENT001/002 flag network I/O with no
+**Compensating control** — `Assurance` TLK001/002 flag network I/O with no
 declared external effect and external effects nothing gates (both
 best-effort); `ModelHandoffPolicy.requiresOnDeviceOnly` lets a host preempt
 by keeping policy-unacceptable sessions on-device at creation, which needs no
 per-call discipline. None of these see a transport that was simply never
 declared.
 
-**Source** — `SentinelFM/ModelHandoffBoundary.swift` (the mode note);
+**Source** — `TainlockFM/ModelHandoffBoundary.swift` (the mode note);
 `THREAT_MODEL.md` "The model-handoff boundary".
 
 #### B12 — Runtime instruction sets are screened, and the host honors the channel's verdicts
 
 > Every instruction set the host assembles at runtime (iOS 27
 > `DynamicInstructions` — the "skills" channel) is screened through
-> `SentinelFM.InstructionChannel` with its true `InstructionProvenance`
+> `TainlockFM.InstructionChannel` with its true `InstructionProvenance`
 > declared, and the host actually installs / deactivates only as the returned
 > `InstructionInstallDecision` / `InstructionDeactivationDecision` permits —
 > it does not screen and then ignore the answer.
@@ -851,26 +851,26 @@ deactivates a skill through the framework's own tool path
 channel unless the host routes it here or gates the underlying tool call via
 `ToolCallGate`. This is CONFIGURATION-LEVEL like B11: the iOS 27 beta ships no
 verdict-returning interception point (`onToolCall` is a throwing observer,
-`PLATFORM_ASSUMPTIONS.md` §12), so Sentinel governs the host's own
+`PLATFORM_ASSUMPTIONS.md` §12), so Tainlock governs the host's own
 install/deactivate calls, not a framework hook.
 
 **Direction** — OPEN.
 
-**Compensating control** — `Assurance` SENT013 (runtime-composed
-instructions with no declared provenance) and SENT014 (deactivation in use
+**Compensating control** — `Assurance` TLK013 (runtime-composed
+instructions with no declared provenance) and TLK014 (deactivation in use
 with nothing marked security-relevant), both heuristic and best-effort; the
 refused-suppression path records the escalating `instructionSuppression`
 marker, which stales in-flight gated decisions and keeps later suppression
 attempts refused for the session's life. None of these can see a host that
 screens and then disregards the verdict.
 
-**Source** — `SentinelFM/InstructionChannel.swift`; `THREAT_MODEL.md` "The
+**Source** — `TainlockFM/InstructionChannel.swift`; `THREAT_MODEL.md` "The
 instruction channel".
 
-#### B14 — The host routes its model through the `SentinelGuardedModel` decorator
+#### B14 — The host routes its model through the `TainlockGuardedModel` decorator
 
 > When the host uses the iOS/macOS 27 `LanguageModel` slot, it installs
-> `SentinelGuardedModel` (wrapping its real model) into the
+> `TainlockGuardedModel` (wrapping its real model) into the
 > `LanguageModelSession`, rather than passing the bare model — so every
 > generation request the session issues actually reaches
 > `GuardedModelBoundary.screenAndForward`.
@@ -886,14 +886,14 @@ never installed it.
 **Direction** — OPEN.
 
 **Compensating control** — honestly none beyond documentation and the same
-`Assurance` SENT001/002 network-I/O heuristics that back B11; there is no
+`Assurance` TLK001/002 network-I/O heuristics that back B11; there is no
 runtime signal that a session *should* have been wrapped and was not, and no
 Assurance check is proposed for it (a "bare model used" heuristic would be
 invented surface — the honest spelling is this row). A host that wraps its
 model gets the boundary; one that does not is in the same position as one
 that never called `guardHandoff`.
 
-**Source** — `SentinelFM/GuardedLanguageModel.swift`; `THREAT_MODEL.md` "The
+**Source** — `TainlockFM/GuardedLanguageModel.swift`; `THREAT_MODEL.md` "The
 model slot itself".
 
 #### B15 — A wrapped provider honors the request and its declared destination
@@ -939,8 +939,8 @@ behavior is scanned only when its output re-enters the next request (the
 pinned residual — see REGISTER.md G8). None of this constrains a provider that
 ignores the screened request outright.
 
-**Source** — `SentinelFM/GuardedLanguageModel.swift`,
-`SentinelFM/GuardedModelBoundary.swift`; `THREAT_MODEL.md` "The model slot
+**Source** — `TainlockFM/GuardedLanguageModel.swift`,
+`TainlockFM/GuardedModelBoundary.swift`; `THREAT_MODEL.md` "The model slot
 itself"; `PLATFORM_ASSUMPTIONS.md` §13.
 
 ---
@@ -956,9 +956,9 @@ itself"; `PLATFORM_ASSUMPTIONS.md` §13.
 > an authenticate, refusal for a deny.
 
 **If false** — an intent that never routes through the gate has no boundary
-at all: Sentinel cannot gate code it never runs (B11's class at the App
+at all: Tainlock cannot gate code it never runs (B11's class at the App
 Intents seam). A host that substitutes the conditions-gated
-`requestConfirmation(conditions:)` form for a Sentinel-demanded confirmation
+`requestConfirmation(conditions:)` form for a Tainlock-demanded confirmation
 hands the skip decision to code outside the gate.
 
 **Direction** — OPEN. The gate's own host seam still enforces
@@ -966,13 +966,13 @@ confirm/authenticate/deny for every action that DOES route through it — the
 mapping governs the intent's own flow staying consistent, not the gate's
 enforcement.
 
-**Compensating control** — the SENTA005 lint flags an unguarded `perform()`
-with visible side effects; SENT002 flags a declared side effect with no
+**Compensating control** — the TLKA005 lint flags an unguarded `perform()`
+with visible side effects; TLK002 flags a declared side effect with no
 active policy; `AppIntentsControl` has no case that can carry
 `ConfirmationConditions`, so the skippable form is unrepresentable in the
 mapping itself.
 
-**Source** — `SentinelFM/AppIntentsBridge.swift` (`IntentControlMapping`);
+**Source** — `TainlockFM/AppIntentsBridge.swift` (`IntentControlMapping`);
 THREAT_MODEL.md "The App Intents layer as the primary gate";
 PLATFORM_ASSUMPTIONS.md §14. From the 2026-08 App Intents audit.
 
@@ -1002,21 +1002,21 @@ it). The residual is any host that does not route a compaction pass through
 the seams — whether it discards the taint object at the boundary, keeps the
 object but never calls `ingestSummary`/`recordCompaction`, calls only one of
 them, or calls after the gate rather than before. An uncalled seam is
-invisible: Sentinel has no hook inside the compaction and cannot observe what
-was never handed to it, so this leg is a declared-profile heuristic (SENT017),
+invisible: Tainlock has no hook inside the compaction and cannot observe what
+was never handed to it, so this leg is a declared-profile heuristic (TLK017),
 not a runtime observation.
 
-**Compensating control** — Assurance SENT017 warns when a profile declares
+**Compensating control** — Assurance TLK017 warns when a profile declares
 compaction with no carry-forward; `ingestSummary` re-enters a summary at the
 session's exposure, scans it label-independently, and advances the exposure
 generation on a new marker so an in-flight decision refuses `.staleDecision`;
 `recordCompaction` carries no trust parameter, so "compaction lowers taint" is
-unrepresentable; the `SentinelGuardedModel` boundary logs transcript rewrites
-it can see. Sentinel has NO dependency on and NO hook inside the utilities
+unrepresentable; the `TainlockGuardedModel` boundary logs transcript rewrites
+it can see. Tainlock has NO dependency on and NO hook inside the utilities
 package — the host must call the seams, exactly as it must route persistence
-through `PersistedTaint` (this is the A10/SENT009 family, one turn earlier).
+through `PersistedTaint` (this is the A10/TLK009 family, one turn earlier).
 
-**Source** — `SentinelFM/CompactionBoundary.swift`; THREAT_MODEL.md "Context
+**Source** — `TainlockFM/CompactionBoundary.swift`; THREAT_MODEL.md "Context
 compaction as laundering"; corpus MEM-007/MEM-008; `CompactionBoundaryTests`.
 From the 2026-08 context-compaction work.
 
@@ -1054,7 +1054,7 @@ trustworthy.
 
 **Direction** — OPEN.
 
-**Compensating control** — none. Sentinel is an application-layer boundary, not a
+**Compensating control** — none. Tainlock is an application-layer boundary, not a
 platform security replacement.
 
 **Source** — `THREAT_MODEL.md` scope.
@@ -1070,7 +1070,7 @@ an auditor will probe the seam. They do not disagree; the split is this:
   are treated as first-class failure modes rather than edge cases.
 - **THREAT_MODEL.md's scope — "a malicious app developer deliberately subverting
   their own app" is out of scope** means exactly what it says. A developer who
-  wants to bypass Sentinel calls the raw function instead. No library can stop
+  wants to bypass Tainlock calls the raw function instead. No library can stop
   the author of the program it runs inside.
 
 **Direction** — OPEN, for the malicious case.
@@ -1151,7 +1151,7 @@ retention watermark, or per-segment anchoring — and it does not exist yet. Thi
 is the single largest gap in the evidence layer and it is stated here because it
 was previously visible only in a source comment.
 
-**Source** — `Sources/SentinelDetect/AuditChainStore.swift` (the retention-pruning
+**Source** — `Sources/TainlockDetect/AuditChainStore.swift` (the retention-pruning
 and truncation notes).
 
 #### C8 — The attacker may control the wall clock; the monotonic clock is honest
@@ -1231,17 +1231,17 @@ the stricter path.** `PlatformAssumptionTests` enforce it.
 | D8 | `F_PREALLOCATE` reservation holds on APFS | best-effort by documentation | CLOSED. APFS is copy-on-write, so a full disk makes reserve exhaustion unlikely, not impossible; `preallocated` is recorded as evidence, not a guarantee |
 | D9 | The simulator may lie about Enclave availability | FORUM-SOURCED — and note the repo explicitly corrects the folklore that the Xcode 15 release notes document this; they do not | CLOSED. Excluded at compile time |
 | D10 | `canEvaluatePolicy` success does not imply `evaluatePolicy`, and fresh contexts inherit no grant | half DOCUMENTED | CLOSED. Admission would still need the OS's own device-owner vouching |
-| D11 | `NSDataDetector` recognizes its phone/address/date/URL/email tiers | DOCUMENTED | DETECTION. Sentinel-owned checksum, vendor-token, and entropy tiers are unaffected |
+| D11 | `NSDataDetector` recognizes its phone/address/date/URL/email tiers | DOCUMENTED | DETECTION. Tainlock-owned checksum, vendor-token, and entropy tiers are unaffected |
 | D12 | `GenerationSchema` Codable JSON is byte-stable within an OS release | INFERRED | CLOSED. Pinned tool fingerprints drift after an OS update — re-pin deliberately rather than silently pass |
 | D13 | The shipping FM/App Intents seams are `Transcript` and `Tool` | verified against the 26.5 swiftinterface | CLOSED. A changed SDK fails to compile; never a silent runtime change |
-| D14 | `SystemLanguageModel.tokenCount(for:)` counts with the model's own tokenizer, deterministically per device and model-asset version | API presence DOCUMENTED (26.5 swiftinterface, iOS 26.4+); count stability across OS/asset updates assumed FALSE (`PLATFORM_ASSUMPTIONS.md` §11) | DETECTION. The budget is enforced against whatever count the platform returns at admission — still the count the model would incur; a counting failure DENIES; an absent API cannot construct a counter and SENT011 makes the unenforceable declaration loud |
+| D14 | `SystemLanguageModel.tokenCount(for:)` counts with the model's own tokenizer, deterministically per device and model-asset version | API presence DOCUMENTED (26.5 swiftinterface, iOS 26.4+); count stability across OS/asset updates assumed FALSE (`PLATFORM_ASSUMPTIONS.md` §11) | DETECTION. The budget is enforced against whatever count the platform returns at admission — still the count the model would incur; a counting failure DENIES; an absent API cannot construct a counter and TLK011 makes the unenforceable declaration loud |
 | D15 | `PLATFORM_ASSUMPTIONS.md`'s API-shape claims still describe the SDK the toolchain ships | machine-checked per claim, against the CI runner's SDK (`Scripts/check-platform-assumptions.py`; the P35→P45 sequence is why) | DETECTION, with honest scope: a red check gates a release until the entry is re-verified (RELEASING.md); a green check verifies only the enumerated patterns on the SDK CI resolves — behavioral (manual) entries and claims scoped to a newer SDK are counted, named, and NOT verified. Staleness between CI toolchain updates remains possible |
 
 ---
 
 ## E. Cryptographic assumptions
 
-Short, and mostly unremarkable — which is the point. Sentinel uses standard
+Short, and mostly unremarkable — which is the point. Tainlock uses standard
 primitives in standard ways and does not invent any.
 
 #### E1 — SHA-256 is collision-resistant
@@ -1368,7 +1368,7 @@ The two halves are **not equally enforced**, and conflating them is easy:
 
 **Direction** — OPEN, for rule packs.
 
-**Source** — `SentinelDetect/AuditChainStore.swift`; `THREAT_MODEL.md`.
+**Source** — `TainlockDetect/AuditChainStore.swift`; `THREAT_MODEL.md`.
 
 #### F7 — The audit directory's size is managed against the recovery byte budget
 
@@ -1436,13 +1436,13 @@ trusts macro-generated code more than handwritten code.
 **If false** — a leaked sealing key forges labels (an attacker seals `.trusted`
 around hostile content and it verifies); a mis-distributed verifying key means
 legitimate envelopes open unverified (friction, not bypass — they enter
-`.untrusted`). Key REUSE outside Sentinel weakens the cross-artifact
+`.untrusted`). Key REUSE outside Tainlock weakens the cross-artifact
 non-confusability that domain separation provides within it, by key rather than
 by domain.
 
 **Direction** — OPEN for the sealing key; CLOSED for the verifying key.
 
-**Compensating control** — domain separation across Sentinel's own signed
+**Compensating control** — domain separation across Tainlock's own signed
 artifacts (a rule-pack signature can never verify as a provenance envelope, and
 vice versa — pinned by test); every unverifiable arrival enters `.untrusted`
 with high-risk signals seeded; the gate and the trifecta deny still apply to
@@ -1496,7 +1496,7 @@ verification input); update starvation is separately visible through
 **Compensating control** — none on-device beyond shipping the check
 (`isAppendOnlyExtension`, `includes(packEnvelopeDigest:)`) and documenting
 the discipline (`FEED.md` §4). Retention and out-of-band head comparison are
-adopter actions by design — Sentinel has no network and no cross-device
+adopter actions by design — Tainlock has no network and no cross-device
 channel to do them itself.
 
 **Source** — `RulePackTransparencyLog.swift`; `FEED.md` §4, §7.

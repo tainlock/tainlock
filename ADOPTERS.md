@@ -1,15 +1,15 @@
 # Adopters
 
-Organizations and apps using Sentinel for Apple Intelligence in production or
+Organizations and apps using Tainlock for Apple Intelligence in production or
 in evaluation. The list is empty today and exists on purpose: it signals that
 the project wants named, referenceable adopters, and it gives diligence
 readers one place to look.
 
-If you use Sentinel, add yourself with a pull request (DCO sign-off per
+If you use Tainlock, add yourself with a pull request (DCO sign-off per
 [`CONTRIBUTING.md`](CONTRIBUTING.md)) in the form:
 
 ```markdown
-- **App or organization** — one line on what Sentinel gates for you.
+- **App or organization** — one line on what Tainlock gates for you.
   (contact or link, optional)
 ```
 

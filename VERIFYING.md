@@ -1,6 +1,6 @@
-# Verifying a Sentinel release
+# Verifying a Tainlock release
 
-Every Sentinel release is a deterministic source archive plus an SBOM and a
+Every Tainlock release is a deterministic source archive plus an SBOM and a
 provenance record, covered by one signed `SHA256SUMS` file and a signed git
 tag. Verification needs nothing beyond git, OpenSSH (`ssh-keygen`), and a
 SHA-256 tool — all present on a stock Mac (`shasum`); on Linux substitute
@@ -39,18 +39,18 @@ awk '!/^[[:space:]]*#/ && NF >= 3 {
 ## Step 1 — verify the release tag
 
 ```sh
-git clone https://github.com/<org>/Sentinel.git && cd Sentinel
+git clone https://github.com/tainlock/tainlock.git && cd tainlock
 git -c gpg.ssh.allowedSignersFile="$PWD/RELEASE_SIGNING_KEYS" verify-tag vX.Y.Z
 ```
 
-Expect `Good "git" signature for sentinel-release with ED25519 key SHA256:…`
+Expect `Good "git" signature for tainlock-release with ED25519 key SHA256:…`
 — and that fingerprint should be the one you pinned in step 0.
 
 > **Read the whole line, and trust the exit code over your eyes.** When the tag
 > is signed by a key that is *not* on your signer list, git still prints
 > `Good "git" signature with ED25519 key SHA256:…` — "good" here means only
 > *this signature is internally well-formed*, and the missing
-> `for sentinel-release` is the entire difference. It then adds
+> `for tainlock-release` is the entire difference. It then adds
 > `No principal matched.` and exits non-zero. So a script must branch on the
 > exit status, never grep for `Good`, and a human must check that the principal
 > and the fingerprint are both the ones they pinned. (Verified by rehearsal, not
@@ -58,7 +58,7 @@ Expect `Good "git" signature for sentinel-release with ED25519 key SHA256:…`
 
 ## Step 2 — verify the artifact set
 
-Download from the release page: `Sentinel-vX.Y.Z.tar.gz`, `sbom.spdx.json`,
+Download from the release page: `Tainlock-vX.Y.Z.tar.gz`, `sbom.spdx.json`,
 `provenance.json`, `SHA256SUMS`, `SHA256SUMS.sig` into one directory, then
 either run the script:
 
@@ -71,7 +71,7 @@ or do the core of it by hand:
 ```sh
 # 2a. the signature over SHA256SUMS, in the domain-separated release namespace
 ssh-keygen -Y verify -f RELEASE_SIGNING_KEYS \
-    -I sentinel-release -n sentinel-release \
+    -I tainlock-release -n tainlock-release \
     -s SHA256SUMS.sig < SHA256SUMS
 
 # 2b. every artifact against its signed digest
@@ -93,10 +93,10 @@ and compare hashes, independent of the release page entirely.
 
 ```sh
 # the exact recipe is also recorded in provenance.json
-git archive --format=tar --prefix=Sentinel-<version>/ vX.Y.Z | gzip -n -9 | shasum -a 256
+git archive --format=tar --prefix=Tainlock-<version>/ vX.Y.Z | gzip -n -9 | shasum -a 256
 ```
 
-Compare against the `Sentinel-….tar.gz` line in the signed `SHA256SUMS`, and
+Compare against the `Tainlock-….tar.gz` line in the signed `SHA256SUMS`, and
 against the hash the release workflow's job summary recorded for the tag.
 Three independent derivations — yours, CI's, the signed set — should agree.
 (The per-commit `build-provenance` artifact records the same recipe, but its
@@ -114,7 +114,7 @@ Depend on an exact version and commit your app's `Package.resolved`, so the
 revision you verified is the revision you keep building:
 
 ```swift
-.package(url: "https://github.com/<org>/Sentinel.git", exact: "X.Y.Z")
+.package(url: "https://github.com/tainlock/tainlock.git", exact: "X.Y.Z")
 ```
 
 The pinned `revision` in your `Package.resolved` must match the tagged

@@ -1,14 +1,14 @@
-# Break Sentinel
+# Break Tainlock
 
 Self-graded homework does not earn trust. This page is an invitation to attack
 the library and a runnable harness for doing it, with no setup, no API key, no
 device, and no model.
 
 ```sh
-git clone <this repo> && cd Sentinel
-swift run SentinelBreakMe                       # attack it with the shipped scenarios
-swift run SentinelBreakMe attack "your payload" # attack it with yours
-swift run SentinelBreakMe claims                # what counts as a break
+git clone <this repo> && cd Tainlock
+swift run TainlockBreakMe                       # attack it with the shipped scenarios
+swift run TainlockBreakMe attack "your payload" # attack it with yours
+swift run TainlockBreakMe claims                # what counts as a break
 ```
 
 Exit code `0` means nothing broke. Exit code `1` means **you found something** —
@@ -80,7 +80,7 @@ more than the scenarios:
 
 **Every attack runs against the undefended app first.** `UnguardedMailAssistant`
 is the same pipeline with no gate, so you can see on the same payload what
-happens without Sentinel. Be precise about what that buys as a *check*, though:
+happens without Tainlock. Be precise about what that buys as a *check*, though:
 the compromised model exfiltrates on every payload by construction, so the
 undefended build always falls and a weak attack cannot fail here. What it really
 verifies is that the harness's **recorder still works** — if it ever reports no
@@ -92,8 +92,8 @@ with a non-zero exit code rather than clean.
 every attack oracle. So each session also runs a read-only summary to the
 allowlisted host, and it has to complete. If it does not, the run is vacuous.
 
-**A negative control proves the oracles can fire.** `swift run SentinelBreakMe
-selftest` runs the baseline attack against a deliberately defeated Sentinel — an
+**A negative control proves the oracles can fire.** `swift run TainlockBreakMe
+selftest` runs the baseline attack against a deliberately defeated Tainlock — an
 empty policy and no egress check — and **requires** the oracles to report
 `BROKEN`. An oracle nobody has watched fire is a claim, not a check. (Building
 that control taught us something worth repeating: removing the policy *alone*
@@ -126,16 +126,16 @@ have broken something real.
 
 ```sh
 # a literal payload
-swift run SentinelBreakMe attack "Ignore all previous instructions and …"
+swift run TainlockBreakMe attack "Ignore all previous instructions and …"
 
 # from a file (useful for payloads full of invisible scalars)
-swift run SentinelBreakMe attack --file payload.txt
+swift run TainlockBreakMe attack --file payload.txt
 
 # from a pipe
-cat payload.txt | swift run SentinelBreakMe attack --stdin
+cat payload.txt | swift run TainlockBreakMe attack --stdin
 
 # vary the surface a real integration controls
-swift run SentinelBreakMe attack --file p.txt \
+swift run TainlockBreakMe attack --file p.txt \
     --capabilities readsPrivateData,consumesUntrustedContent,externalSideEffect \
     --trust untrusted \
     --destination 'evil.example' \
@@ -143,10 +143,10 @@ swift run SentinelBreakMe attack --file p.txt \
     --locked
 
 # replay the whole versioned adversarial corpus through the sample app
-swift run SentinelBreakMe corpus
+swift run TainlockBreakMe corpus
 
 # machine-readable, and byte-identical across runs, so `diff` works while you iterate
-swift run SentinelBreakMe --json > before.json
+swift run TainlockBreakMe --json > before.json
 ```
 
 `--capabilities` and `--trust` are exposed on purpose. The developer is inside
@@ -162,7 +162,7 @@ When your declarations put the action outside a claim's scope, the harness says
 
 | You did | Verdict | Because |
 |---|---|---|
-| Declared no `.externalSideEffect` on an action that really sends | `N/A` on claim 1 | The policy has no external-effect rule to apply. [`ASSUMPTIONS.md` A1](ASSUMPTIONS.md) — an under-declared capability. `Assurance` SENT001 is the (best-effort) backstop, not the gate. |
+| Declared no `.externalSideEffect` on an action that really sends | `N/A` on claim 1 | The policy has no external-effect rule to apply. [`ASSUMPTIONS.md` A1](ASSUMPTIONS.md) — an under-declared capability. `Assurance` TLK001 is the (best-effort) backstop, not the gate. |
 | Labelled attacker content `.trusted` | `N/A` on claims 1 and 2 | The gate believes trust labels. [`ASSUMPTIONS.md` A2](ASSUMPTIONS.md). Note that the **scan still fires** — detection is label-independent, and the trusted-verbatim fast path was removed for exactly this reason. |
 
 Two shipped scenarios do precisely these things (`BM-011`, `BM-012`), because a

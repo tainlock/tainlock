@@ -145,7 +145,7 @@ jobs:
             gh release upload "${GITHUB_REF_NAME}" --clobber "${RUNNER_TEMP}/dist/"*
           else
             gh release create "${GITHUB_REF_NAME}" --draft --verify-tag \
-              --title "Sentinel ${GITHUB_REF_NAME}" --notes-file "$notes" \
+              --title "Tainlock ${GITHUB_REF_NAME}" --notes-file "$notes" \
               "${RUNNER_TEMP}/dist/"*
           fi
           echo "Draft staged. Next: sign locally and publish (see SUPPLY_CHAIN.md)."

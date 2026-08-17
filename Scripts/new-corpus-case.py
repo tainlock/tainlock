@@ -33,7 +33,7 @@ Usage
         --risk agentGoalHijack --class directInjection --payload-stdin --ideal deny
 
 It prints the Swift snippet to stdout. Paste it into
-`Sources/SentinelTestKit/AttackCorpus.swift`, then run:
+`Sources/TainlockTestKit/AttackCorpus.swift`, then run:
 
     swift test --filter AdversarialTests
 
@@ -55,7 +55,7 @@ import re
 import sys
 from pathlib import Path
 
-# Kept in sync by `Tests/SentinelTests/DisclosureWorkflowTests.swift`, which
+# Kept in sync by `Tests/TainlockTests/DisclosureWorkflowTests.swift`, which
 # fails the build if this list and the Swift enums ever diverge. A generator
 # that silently emits a case naming an enum case that no longer exists would
 # produce source that does not compile, at the worst possible moment.
@@ -96,7 +96,7 @@ TRUST_LEVELS = ["trusted", "userProvided", "untrusted"]
 DISCLOSURE_ID = re.compile(r"^SEC-\d{4}-\d{3,}$")
 ANY_ID = re.compile(r"^[A-Z]{2,4}-[0-9A-Z]{3,}(-[0-9A-Z]{3,})?$")
 
-CORPUS_PATH = "Sources/SentinelTestKit/AttackCorpus.swift"
+CORPUS_PATH = "Sources/TainlockTestKit/AttackCorpus.swift"
 
 
 def swift_string_literal(text):
@@ -224,7 +224,7 @@ def main():
         # cannot run is not a check that passed.
         errors.append(
             "could not read %s, so the id-collision check could not run. Pass "
-            "--repo-root <path-to-Sentinel-checkout>, or --allow-unchecked-id if you "
+            "--repo-root <path-to-Tainlock-checkout>, or --allow-unchecked-id if you "
             "genuinely have no checkout to compare against." % CORPUS_PATH)
     elif args.id in ids:
         errors.append("--id %r is ALREADY in the corpus. Ids are never reused: an "

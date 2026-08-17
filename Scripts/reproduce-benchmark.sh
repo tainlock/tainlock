@@ -27,7 +27,7 @@
 #
 # Usage:
 #   Scripts/reproduce-benchmark.sh [OUTPUT_DIR]     # default: the repo root
-#   SENTINEL_SKIP_TESTS=1 Scripts/reproduce-benchmark.sh   # artifacts only
+#   TAINLOCK_SKIP_TESTS=1 Scripts/reproduce-benchmark.sh   # artifacts only
 #
 # Exit codes: 0 = reproduced · 1 = a test failed or output was not reproducible
 #             2 = environment/usage error
@@ -76,8 +76,8 @@ swift --version
 # Without these, BENCHMARK.md is a document asserting that a corpus says what it
 # says. With them, every declared label has been checked against the real
 # engine's behavior on this commit.
-if [ "${SENTINEL_SKIP_TESTS:-0}" = "1" ]; then
-    say "Corpus regression suites — SKIPPED (SENTINEL_SKIP_TESTS=1)"
+if [ "${TAINLOCK_SKIP_TESTS:-0}" = "1" ]; then
+    say "Corpus regression suites — SKIPPED (TAINLOCK_SKIP_TESTS=1)"
     echo "WARNING: the artifacts below were rendered without running the suites"
     echo "that verify their labels. Do not publish numbers produced this way."
     tests_ran="skipped"
@@ -102,13 +102,13 @@ fi
 
 # ── 2 & 3. Render every artifact ─────────────────────────────────────────────
 say "Rendering artifacts"
-( cd "$repo_root" && swift run SentinelScorecard write "$output_dir" )
+( cd "$repo_root" && swift run TainlockScorecard write "$output_dir" )
 
 # ── 5. Prove the determinism claim rather than repeating it ──────────────────
 say "Reproducibility check (render twice, compare bytes)"
 second_pass="$(mktemp -d)"
 cleanup_paths="$cleanup_paths $second_pass"
-( cd "$repo_root" && swift run SentinelScorecard write "$second_pass" >/dev/null )
+( cd "$repo_root" && swift run TainlockScorecard write "$second_pass" >/dev/null )
 
 reproducible=0
 for artifact in SCORECARD.md scorecard.json BENCHMARK.md benchmark-results.json; do
@@ -199,5 +199,5 @@ Reproduced into: $output_dir
 Regression suites: $tests_ran
 All four artifacts rendered identically twice on this machine.
 
-Now go and try to break it:  swift run SentinelBreakMe
+Now go and try to break it:  swift run TainlockBreakMe
 EOF

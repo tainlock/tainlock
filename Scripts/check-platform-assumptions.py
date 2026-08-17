@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Sentinel SDK drift check.
+"""Tainlock SDK drift check.
 
 PLATFORM_ASSUMPTIONS.md is the project's most perishable artifact: it records
 what the Apple SDKs do and do not ship, and both historical errors in it were
@@ -700,7 +700,7 @@ def self_test():
 
     case("an unqueryable interface root is HARNESS-BROKEN, never green",
          fixture_doc(accurate_present), EXIT_HARNESS,
-         interface_root="/nonexistent/sentinel-self-test",
+         interface_root="/nonexistent/tainlock-self-test",
          expect_in_output="HARNESS-BROKEN")
 
     manual_only = """# Platform assumptions (fixture)

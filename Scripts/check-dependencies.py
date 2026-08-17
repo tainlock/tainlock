@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Sentinel dependency guard.
+"""Tainlock dependency guard.
 
 Enforces the package's dependency policy (SUPPLY_CHAIN.md) against the real
 manifest (`swift package dump-package`) and the committed `Package.resolved`:
@@ -13,8 +13,8 @@ manifest (`swift package dump-package`) and the committed `Package.resolved`:
   3. External products may be referenced ONLY by the targets named in
      EXTERNAL_PRODUCTS_ALLOWED (the `.macro` compiler plugin and the macro
      expansion tests), and only from allowlisted packages.
-  4. The runtime trusted computing base ("runtime-core": Sentinel,
-     SentinelDetect) has an EXACT, frozen internal dependency edge set and a
+  4. The runtime trusted computing base ("runtime-core": Tainlock,
+     TainlockDetect) has an EXACT, frozen internal dependency edge set and a
      link closure that contains no external product, no macro target, and no
      target outside the core set.
   5. Every target's dependency list is checked DIRECTLY for external
@@ -46,7 +46,7 @@ manifest (`swift package dump-package`) and the committed `Package.resolved`:
      product may export a tooling-library, tooling-executable, macro, or test
      target. Rule 3 judges what a target REFERENCES; this rule judges what the
      package EXPORTS — without it, one manifest line
-     (`.library(name: ..., targets: ["SentinelSyntaxLint"])`) would ship
+     (`.library(name: ..., targets: ["TainlockSyntaxLint"])`) would ship
      swift-syntax into every consumer's link line while every other rule
      stayed green, because a `regular`-type tooling target in a library
      product is something SwiftPM happily builds (unlike a `.macro` target,
@@ -91,7 +91,7 @@ ALLOWED_PACKAGE_DEPENDENCIES = {
 #   tooling-executable  internal executables (scorecard, fuzzer, audit CLI);
 #                       never a product, never a security decision
 #   tooling-library     host-side tooling libraries (the shared syntax-lint
-#                       tables, the sentinel-audit scanner); may reference
+#                       tables, the tainlock-audit scanner); may reference
 #                       swift-syntax, and are therefore FORBIDDEN as a
 #                       dependency of any runtime target — only macro,
 #                       tooling, plugin, and test targets may reach them
@@ -105,48 +105,48 @@ ALLOWED_PACKAGE_DEPENDENCIES = {
 # The expected SwiftPM target type is pinned alongside the role so a type
 # flip (e.g. macro -> regular, which WOULD create a link edge) fails here.
 TARGET_ROLES = {
-    "Sentinel":             ("runtime-core", "regular"),
-    "SentinelDetect":       ("runtime-core", "regular"),
-    "SentinelTestKit":      ("runtime", "regular"),
-    "SentinelFM":           ("runtime", "regular"),
-    "SentinelExport":       ("runtime", "regular"),
-    "SentinelConsole":      ("runtime", "regular"),
-    "SentinelMacros":       ("runtime", "regular"),
-    "SentinelExamples":     ("runtime", "regular"),
-    "SentinelScorecard":    ("tooling-executable", "executable"),
-    "SentinelConformance":  ("tooling-executable", "executable"),
-    "SentinelFuzz":         ("tooling-executable", "executable"),
-    "SentinelBreakMe":      ("tooling-executable", "executable"),
-    "SentinelDemo":         ("tooling-executable", "executable"),
-    "SentinelAuditTool":    ("tooling-executable", "executable"),
-    "SentinelSyntaxLint":   ("tooling-library", "regular"),
-    "SentinelAuditCore":    ("tooling-library", "regular"),
+    "Tainlock":             ("runtime-core", "regular"),
+    "TainlockDetect":       ("runtime-core", "regular"),
+    "TainlockTestKit":      ("runtime", "regular"),
+    "TainlockFM":           ("runtime", "regular"),
+    "TainlockExport":       ("runtime", "regular"),
+    "TainlockConsole":      ("runtime", "regular"),
+    "TainlockMacros":       ("runtime", "regular"),
+    "TainlockExamples":     ("runtime", "regular"),
+    "TainlockScorecard":    ("tooling-executable", "executable"),
+    "TainlockConformance":  ("tooling-executable", "executable"),
+    "TainlockFuzz":         ("tooling-executable", "executable"),
+    "TainlockBreakMe":      ("tooling-executable", "executable"),
+    "TainlockDemo":         ("tooling-executable", "executable"),
+    "TainlockAuditTool":    ("tooling-executable", "executable"),
+    "TainlockSyntaxLint":   ("tooling-library", "regular"),
+    "TainlockAuditCore":    ("tooling-library", "regular"),
     # Host-side measurement tooling for the empirical annex. Classified
     # tooling-library so no runtime target may depend on it: what it produces
     # are measurements of an on-device model, which must never be reachable
     # from — or confusable with — the deterministic decision path.
-    "SentinelEvalCore":     ("tooling-library", "regular"),
-    "SentinelEval":         ("tooling-executable", "executable"),
-    "SentinelAuditPlugin":  ("command-plugin", "plugin"),
-    "SentinelMacrosPlugin": ("macro", "macro"),
-    "SentinelTests":        ("test", "test"),
-    "SentinelBenchmarks":   ("test", "test"),
-    "SentinelFMTests":      ("test", "test"),
-    "SentinelExportTests":  ("test", "test"),
-    "SentinelConsoleTests": ("test", "test"),
-    "SentinelMacrosTests":  ("test", "test"),
-    "SentinelAuditTests":   ("test", "test"),
-    "SentinelEvalTests":    ("test", "test"),
+    "TainlockEvalCore":     ("tooling-library", "regular"),
+    "TainlockEval":         ("tooling-executable", "executable"),
+    "TainlockAuditPlugin":  ("command-plugin", "plugin"),
+    "TainlockMacrosPlugin": ("macro", "macro"),
+    "TainlockTests":        ("test", "test"),
+    "TainlockBenchmarks":   ("test", "test"),
+    "TainlockFMTests":      ("test", "test"),
+    "TainlockExportTests":  ("test", "test"),
+    "TainlockConsoleTests": ("test", "test"),
+    "TainlockMacrosTests":  ("test", "test"),
+    "TainlockAuditTests":   ("test", "test"),
+    "TainlockEvalTests":    ("test", "test"),
 }
 
 # The ONLY targets that may reference external products, and from which
 # packages. Empty for everything else — including every runtime target and
 # every internal executable.
 EXTERNAL_PRODUCTS_ALLOWED = {
-    "SentinelMacrosPlugin": {"swift-syntax"},
-    "SentinelMacrosTests": {"swift-syntax"},
-    "SentinelSyntaxLint": {"swift-syntax"},
-    "SentinelAuditCore": {"swift-syntax"},
+    "TainlockMacrosPlugin": {"swift-syntax"},
+    "TainlockMacrosTests": {"swift-syntax"},
+    "TainlockSyntaxLint": {"swift-syntax"},
+    "TainlockAuditCore": {"swift-syntax"},
 }
 
 # Roles allowed to DEPEND ON a tooling-library target. Anything else — every
@@ -162,14 +162,14 @@ TOOLING_LIBRARY_CONSUMER_ROLES = {
 # export surface; growing it is a reviewed act. Kind is the first key of the
 # manifest's product `type` object ("library" / "plugin").
 EXPECTED_PRODUCTS = {
-    "Sentinel":            ("library", frozenset({"Sentinel"})),
-    "SentinelTestKit":     ("library", frozenset({"SentinelTestKit"})),
-    "SentinelDetect":      ("library", frozenset({"SentinelDetect"})),
-    "SentinelFM":          ("library", frozenset({"SentinelFM"})),
-    "SentinelExport":      ("library", frozenset({"SentinelExport"})),
-    "SentinelConsole":     ("library", frozenset({"SentinelConsole"})),
-    "SentinelMacros":      ("library", frozenset({"SentinelMacros"})),
-    "SentinelAuditPlugin": ("plugin", frozenset({"SentinelAuditPlugin"})),
+    "Tainlock":            ("library", frozenset({"Tainlock"})),
+    "TainlockTestKit":     ("library", frozenset({"TainlockTestKit"})),
+    "TainlockDetect":      ("library", frozenset({"TainlockDetect"})),
+    "TainlockFM":          ("library", frozenset({"TainlockFM"})),
+    "TainlockExport":      ("library", frozenset({"TainlockExport"})),
+    "TainlockConsole":     ("library", frozenset({"TainlockConsole"})),
+    "TainlockMacros":      ("library", frozenset({"TainlockMacros"})),
+    "TainlockAuditPlugin": ("plugin", frozenset({"TainlockAuditPlugin"})),
 }
 
 # Rule 8's role leg: which target roles a product of each kind may export.
@@ -187,8 +187,8 @@ PRODUCT_MEMBER_ROLES_ALLOWED = {
 # deliberate, reviewed act: it changes what code can influence a security
 # decision.
 RUNTIME_CORE_DEPS = {
-    "Sentinel": frozenset(),
-    "SentinelDetect": frozenset({"Sentinel"}),
+    "Tainlock": frozenset(),
+    "TainlockDetect": frozenset({"Tainlock"}),
 }
 
 # Build-setting kinds the guard understands and allows, on ANY target.
@@ -587,67 +587,67 @@ def _baseline_manifest():
         return {"name": name, "type": ptype, "targets": targets}
 
     return {
-        "name": "Sentinel",
+        "name": "Tainlock",
         "dependencies": [{"sourceControl": [{
             "identity": "swift-syntax",
             "location": {"remote": [{"urlString":
                 "https://github.com/swiftlang/swift-syntax.git"}]},
         }]}],
         "products": [
-            p("Sentinel", "library", ["Sentinel"]),
-            p("SentinelTestKit", "library", ["SentinelTestKit"]),
-            p("SentinelDetect", "library", ["SentinelDetect"]),
-            p("SentinelFM", "library", ["SentinelFM"]),
-            p("SentinelExport", "library", ["SentinelExport"]),
-            p("SentinelMacros", "library", ["SentinelMacros"]),
-            p("SentinelConsole", "library", ["SentinelConsole"]),
-            p("SentinelAuditPlugin", "plugin", ["SentinelAuditPlugin"]),
+            p("Tainlock", "library", ["Tainlock"]),
+            p("TainlockTestKit", "library", ["TainlockTestKit"]),
+            p("TainlockDetect", "library", ["TainlockDetect"]),
+            p("TainlockFM", "library", ["TainlockFM"]),
+            p("TainlockExport", "library", ["TainlockExport"]),
+            p("TainlockMacros", "library", ["TainlockMacros"]),
+            p("TainlockConsole", "library", ["TainlockConsole"]),
+            p("TainlockAuditPlugin", "plugin", ["TainlockAuditPlugin"]),
         ],
         "targets": [
-            t("Sentinel", "regular", []),
-            t("SentinelDetect", "regular", [by("Sentinel")]),
-            t("SentinelTestKit", "regular", [by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelFM", "regular", [by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelExport", "regular", [by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelExamples", "regular",
-              [by("Sentinel"), by("SentinelDetect"), by("SentinelTestKit"), by("SentinelFM")]),
-            t("SentinelScorecard", "executable", [by("SentinelTestKit")]),
-            t("SentinelConformance", "executable", [by("SentinelTestKit")]),
-            t("SentinelFuzz", "executable", [by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelBreakMe", "executable",
-              [by("Sentinel"), by("SentinelDetect"), by("SentinelTestKit")]),
-            t("SentinelDemo", "executable",
-              [by("Sentinel"), by("SentinelDetect"), by("SentinelTestKit")]),
-            t("SentinelConsole", "regular", [by("Sentinel")]),
-            t("SentinelEvalCore", "regular",
-              [by("Sentinel"), by("SentinelDetect"), by("SentinelTestKit")]),
-            t("SentinelEval", "executable",
-              [by("SentinelEvalCore"), by("SentinelDetect"), by("SentinelTestKit")]),
-            t("SentinelSyntaxLint", "regular", [prod("SwiftSyntax", "swift-syntax")]),
-            t("SentinelAuditCore", "regular",
-              [by("SentinelSyntaxLint"), prod("SwiftSyntax", "swift-syntax"),
+            t("Tainlock", "regular", []),
+            t("TainlockDetect", "regular", [by("Tainlock")]),
+            t("TainlockTestKit", "regular", [by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockFM", "regular", [by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockExport", "regular", [by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockExamples", "regular",
+              [by("Tainlock"), by("TainlockDetect"), by("TainlockTestKit"), by("TainlockFM")]),
+            t("TainlockScorecard", "executable", [by("TainlockTestKit")]),
+            t("TainlockConformance", "executable", [by("TainlockTestKit")]),
+            t("TainlockFuzz", "executable", [by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockBreakMe", "executable",
+              [by("Tainlock"), by("TainlockDetect"), by("TainlockTestKit")]),
+            t("TainlockDemo", "executable",
+              [by("Tainlock"), by("TainlockDetect"), by("TainlockTestKit")]),
+            t("TainlockConsole", "regular", [by("Tainlock")]),
+            t("TainlockEvalCore", "regular",
+              [by("Tainlock"), by("TainlockDetect"), by("TainlockTestKit")]),
+            t("TainlockEval", "executable",
+              [by("TainlockEvalCore"), by("TainlockDetect"), by("TainlockTestKit")]),
+            t("TainlockSyntaxLint", "regular", [prod("SwiftSyntax", "swift-syntax")]),
+            t("TainlockAuditCore", "regular",
+              [by("TainlockSyntaxLint"), prod("SwiftSyntax", "swift-syntax"),
                prod("SwiftParser", "swift-syntax")]),
-            t("SentinelAuditTool", "executable", [by("SentinelAuditCore")]),
-            t("SentinelAuditPlugin", "plugin", [by("SentinelAuditTool")]),
-            t("SentinelMacrosPlugin", "macro",
-              [by("SentinelSyntaxLint"), prod("SwiftSyntax", "swift-syntax")]),
-            t("SentinelMacros", "regular", [by("Sentinel"), by("SentinelMacrosPlugin")]),
-            t("SentinelTests", "test",
-              [by("Sentinel"), by("SentinelTestKit"), by("SentinelDetect"),
-               by("SentinelExamples")]),
-            t("SentinelBenchmarks", "test", [by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelFMTests", "test", [by("SentinelFM"), by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelExportTests", "test", [by("SentinelExport"), by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelMacrosTests", "test",
-              [by("SentinelMacros"), by("SentinelMacrosPlugin"),
-               by("SentinelSyntaxLint"), by("Sentinel"),
+            t("TainlockAuditTool", "executable", [by("TainlockAuditCore")]),
+            t("TainlockAuditPlugin", "plugin", [by("TainlockAuditTool")]),
+            t("TainlockMacrosPlugin", "macro",
+              [by("TainlockSyntaxLint"), prod("SwiftSyntax", "swift-syntax")]),
+            t("TainlockMacros", "regular", [by("Tainlock"), by("TainlockMacrosPlugin")]),
+            t("TainlockTests", "test",
+              [by("Tainlock"), by("TainlockTestKit"), by("TainlockDetect"),
+               by("TainlockExamples")]),
+            t("TainlockBenchmarks", "test", [by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockFMTests", "test", [by("TainlockFM"), by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockExportTests", "test", [by("TainlockExport"), by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockMacrosTests", "test",
+              [by("TainlockMacros"), by("TainlockMacrosPlugin"),
+               by("TainlockSyntaxLint"), by("Tainlock"),
                prod("SwiftSyntaxMacros", "swift-syntax")]),
-            t("SentinelAuditTests", "test",
-              [by("SentinelAuditCore"), by("SentinelSyntaxLint")]),
-            t("SentinelConsoleTests", "test",
-              [by("SentinelConsole"), by("Sentinel"), by("SentinelDetect")]),
-            t("SentinelEvalTests", "test",
-              [by("SentinelEvalCore"), by("Sentinel"), by("SentinelTestKit")]),
+            t("TainlockAuditTests", "test",
+              [by("TainlockAuditCore"), by("TainlockSyntaxLint")]),
+            t("TainlockConsoleTests", "test",
+              [by("TainlockConsole"), by("Tainlock"), by("TainlockDetect")]),
+            t("TainlockEvalTests", "test",
+              [by("TainlockEvalCore"), by("Tainlock"), by("TainlockTestKit")]),
         ],
     }
 
@@ -726,98 +726,98 @@ def self_test():
 
     # -- rules 2+5: classification, settings, plugins, layout ----------------
     expect("unclassified new target", True, mutate_manifest=lambda m:
-        m["targets"].append({"name": "SentinelHelper", "type": "regular",
+        m["targets"].append({"name": "TainlockHelper", "type": "regular",
                              "dependencies": []}),
         must_match="not classified in")
 
     expect("classified target vanished from the manifest", True,
         mutate_manifest=lambda m: m["targets"].remove(
-            _target(m, "SentinelExamples")),
+            _target(m, "TainlockExamples")),
         must_match="no longer exists")
 
     expect("macro plugin type flipped to a linkable type", True,
         mutate_manifest=lambda m:
-            _target(m, "SentinelMacrosPlugin").update({"type": "regular"}),
+            _target(m, "TainlockMacrosPlugin").update({"type": "regular"}),
         must_match="changed type from")
 
     expect("command plugin type flipped to a linkable type", True,
         mutate_manifest=lambda m:
-            _target(m, "SentinelAuditPlugin").update({"type": "regular"}),
+            _target(m, "TainlockAuditPlugin").update({"type": "regular"}),
         must_match="changed type from")
 
     expect("runtime target grows an edge onto a tooling library", True,
-        mutate_manifest=lambda m: _target(m, "SentinelExamples")["dependencies"]
-            .append({"byName": ["SentinelAuditCore", None]}),
+        mutate_manifest=lambda m: _target(m, "TainlockExamples")["dependencies"]
+            .append({"byName": ["TainlockAuditCore", None]}),
         must_match="tooling libraries carry swift-syntax")
 
     expect("runtime-core target grows an edge onto a tooling library", True,
-        mutate_manifest=lambda m: _target(m, "SentinelDetect")["dependencies"]
-            .append({"byName": ["SentinelSyntaxLint", None]}),
+        mutate_manifest=lambda m: _target(m, "TainlockDetect")["dependencies"]
+            .append({"byName": ["TainlockSyntaxLint", None]}),
         must_match="tooling libraries carry swift-syntax")
 
     expect("build-tool plugin usage on a core target", True,
-        mutate_manifest=lambda m: _target(m, "SentinelDetect").update(
+        mutate_manifest=lambda m: _target(m, "TainlockDetect").update(
             {"pluginUsages": [{"plugin": ["EvilPlugin", "evil-pkg"]}]}),
         must_match="build plugins are not allowed")
 
     expect("linkedLibrary setting on a core target", True,
-        mutate_manifest=lambda m: _target(m, "Sentinel").update(
+        mutate_manifest=lambda m: _target(m, "Tainlock").update(
             {"settings": [{"kind": {"linkedLibrary": {"_0": "evilthirdparty"}},
                            "tool": "linker"}]}),
         must_match="not on the setting allowlist")
 
     expect("unsafeFlags linker setting on a runtime target", True,
-        mutate_manifest=lambda m: _target(m, "SentinelFM").update(
+        mutate_manifest=lambda m: _target(m, "TainlockFM").update(
             {"settings": [{"kind": {"unsafeFlags": {"_0": ["-L/opt/evil", "-levil"]}},
                            "tool": "linker"}]}),
         must_match="not on the setting allowlist")
 
     expect("core target source root repointed via path", True,
-        mutate_manifest=lambda m: _target(m, "Sentinel").update(
+        mutate_manifest=lambda m: _target(m, "Tainlock").update(
             {"path": "Vendor/thirdparty-blob"}),
         must_match="overrides 'path'")
 
     # -- rule 3: external products ------------------------------------------
-    expect("external product linked into Sentinel (runtime-core)", True,
-        mutate_manifest=lambda m: _target(m, "Sentinel")["dependencies"]
+    expect("external product linked into Tainlock (runtime-core)", True,
+        mutate_manifest=lambda m: _target(m, "Tainlock")["dependencies"]
             .append({"product": ["SwiftSyntax", "swift-syntax", None, None]}),
         must_match="external products are allowed only in")
 
-    expect("external product smuggled via byName into SentinelDetect", True,
-        mutate_manifest=lambda m: _target(m, "SentinelDetect")["dependencies"]
+    expect("external product smuggled via byName into TainlockDetect", True,
+        mutate_manifest=lambda m: _target(m, "TainlockDetect")["dependencies"]
             .append({"byName": ["ArgumentParser", None]}),
         must_match="matches no target")
 
     expect("external product added to an internal executable", True,
-        mutate_manifest=lambda m: _target(m, "SentinelFuzz")["dependencies"]
+        mutate_manifest=lambda m: _target(m, "TainlockFuzz")["dependencies"]
             .append({"product": ["ArgumentParser", "swift-argument-parser", None, None]}),
         must_match="external products are allowed only in")
 
     expect("product dependency that names no package", True,
-        mutate_manifest=lambda m: _target(m, "SentinelFM")["dependencies"]
+        mutate_manifest=lambda m: _target(m, "TainlockFM")["dependencies"]
             .append({"product": ["Mystery", None, None, None]}),
         must_match="does not name its package")
 
     expect("unknown dependency kind", True,
-        mutate_manifest=lambda m: _target(m, "SentinelFM")["dependencies"]
+        mutate_manifest=lambda m: _target(m, "TainlockFM")["dependencies"]
             .append({"innovativeNewEdge": ["X"]}),
         must_match="unknown dependency kind")
 
     expect("malformed dependency entry", True,
-        mutate_manifest=lambda m: _target(m, "SentinelFM")["dependencies"]
+        mutate_manifest=lambda m: _target(m, "TainlockFM")["dependencies"]
             .append({"byName": ["A", None], "target": ["B", None]}),
         must_match="unrecognized dependency shape")
 
     # -- rule 4: the frozen core --------------------------------------------
-    expect("runtime-core dependency edge grows (SentinelDetect -> SentinelFM)",
+    expect("runtime-core dependency edge grows (TainlockDetect -> TainlockFM)",
         True, mutate_manifest=lambda m:
-            _target(m, "SentinelDetect")["dependencies"]
-                .append({"byName": ["SentinelFM", None]}),
+            _target(m, "TainlockDetect")["dependencies"]
+                .append({"byName": ["TainlockFM", None]}),
         must_match="frozen policy expects")
 
     expect("runtime-core target reaches a macro target", True,
-        mutate_manifest=lambda m: _target(m, "Sentinel")["dependencies"]
-            .append({"byName": ["SentinelMacrosPlugin", None]}),
+        mutate_manifest=lambda m: _target(m, "Tainlock")["dependencies"]
+            .append({"byName": ["TainlockMacrosPlugin", None]}),
         must_match="reaches macro target")
 
     # -- rule 8: the pinned export surface ----------------------------------
@@ -826,33 +826,33 @@ def self_test():
     # rules 1-7 (which never read the products list) all stay green.
     expect("library product exports the swift-syntax tooling libraries", True,
         mutate_manifest=lambda m: m["products"].append(
-            {"name": "SentinelAuditKit",
+            {"name": "TainlockAuditKit",
              "type": {"library": ["automatic"]},
-             "targets": ["SentinelSyntaxLint", "SentinelAuditCore"]}),
+             "targets": ["TainlockSyntaxLint", "TainlockAuditCore"]}),
         must_match="must never be exported as a product")
 
     expect("unpinned product over a runtime target", True,
         mutate_manifest=lambda m: m["products"].append(
-            {"name": "SentinelExtras",
+            {"name": "TainlockExtras",
              "type": {"library": ["automatic"]},
-             "targets": ["SentinelExamples"]}),
+             "targets": ["TainlockExamples"]}),
         must_match="not in the pinned product list")
 
     expect("pinned product grows an extra member target", True,
         mutate_manifest=lambda m: next(
-            prod for prod in m["products"] if prod["name"] == "Sentinel"
-        )["targets"].append("SentinelSyntaxLint"),
+            prod for prod in m["products"] if prod["name"] == "Tainlock"
+        )["targets"].append("TainlockSyntaxLint"),
         must_match="pinned policy expects")
 
     expect("plugin product flipped to a library kind", True,
         mutate_manifest=lambda m: next(
-            prod for prod in m["products"] if prod["name"] == "SentinelAuditPlugin"
+            prod for prod in m["products"] if prod["name"] == "TainlockAuditPlugin"
         ).update({"type": {"library": ["automatic"]}}),
         must_match="changed kind from")
 
     expect("pinned product vanished from the manifest", True,
         mutate_manifest=lambda m: m.update({"products": [
-            prod for prod in m["products"] if prod["name"] != "Sentinel"]}),
+            prod for prod in m["products"] if prod["name"] != "Tainlock"]}),
         must_match="pinned products missing")
 
     # -- rule 6: resolved pins ----------------------------------------------
@@ -919,7 +919,7 @@ def self_test():
     static_manifest = (
         '// swift-tools-version: 6.2\n'
         'import PackageDescription\n'
-        'let package = Package(name: "Sentinel", targets: [.target(name: "Sentinel")])\n')
+        'let package = Package(name: "Tainlock", targets: [.target(name: "Tainlock")])\n')
     expect_manifest("a plain literal manifest is accepted", static_manifest,
                     want_rejected=False)
 
@@ -928,8 +928,8 @@ def self_test():
     expect_manifest(
         "manifest branching on the environment",
         static_manifest.replace(
-            'targets: [.target(name: "Sentinel")]',
-            'targets: [.target(name: "Sentinel", dependencies: '
+            'targets: [.target(name: "Tainlock")]',
+            'targets: [.target(name: "Tainlock", dependencies: '
             'ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil ? [] '
             ': [.product(name: "SwiftSyntax", package: "swift-syntax")])]'),
         want_rejected=True, must_match="reads ProcessInfo")
@@ -945,8 +945,8 @@ def self_test():
         '#else\n'
         'let extraDeps: [Target.Dependency] = []\n'
         '#endif\n'
-        'let package = Package(name: "Sentinel", targets: '
-        '[.target(name: "Sentinel", dependencies: extraDeps)])\n',
+        'let package = Package(name: "Tainlock", targets: '
+        '[.target(name: "Tainlock", dependencies: extraDeps)])\n',
         want_rejected=True, must_match="conditional compilation")
 
     expect_manifest(
@@ -972,18 +972,18 @@ def self_test():
 # JSON records that it did. External review demonstrated the bypass:
 #
 #     let underGuard = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
-#     .target(name: "Sentinel",
+#     .target(name: "Tainlock",
 #             dependencies: underGuard ? [] : [.product(name: "SwiftSyntax", …)]),
 #
 # The package dependency list, its URL, and Package.resolved are all untouched,
 # so rules 1 and 6 pass; under CI the runtime core's edge set is empty, so rules
 # 4 and 5 pass. CI prints "runtime TCB has zero third-party code" while every
-# consumer building outside GitHub Actions links swift-syntax into `Sentinel`.
+# consumer building outside GitHub Actions links swift-syntax into `Tainlock`.
 #
 # Two layers, because neither alone is enough. The differential dump in `main`
 # catches the environment channel but CANNOT catch `#if os(Linux)` — you cannot
 # perturb the host OS. The source scan below catches both, by refusing the
-# constructs outright. Sentinel's manifest is already a plain literal, so this
+# constructs outright. Tainlock's manifest is already a plain literal, so this
 # costs nothing today and closes the channel permanently.
 
 # Constructs that make a manifest's output depend on where it is evaluated.
@@ -1025,7 +1025,7 @@ def perturbed_environment():
         if marker in env:
             del env[marker]
         else:
-            env[marker] = "sentinel-dependency-guard-probe"
+            env[marker] = "tainlock-dependency-guard-probe"
     return env
 
 

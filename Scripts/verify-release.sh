@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# Verify a Sentinel release artifact set. Consumer-facing: VERIFYING.md
+# Verify a Tainlock release artifact set. Consumer-facing: VERIFYING.md
 # walks through exactly this, step by step, for people who prefer to run
 # the commands by hand.
 #
@@ -17,8 +17,8 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 distdir="${1:-dist}"
 signers="${2:-$repo_root/RELEASE_SIGNING_KEYS}"
-namespace="sentinel-release"
-principal="sentinel-release"
+namespace="tainlock-release"
+principal="tainlock-release"
 sums="$distdir/SHA256SUMS"
 
 fail() { echo "VERIFICATION FAILED: $*" >&2; exit 1; }
@@ -48,8 +48,8 @@ awk '!/^[[:space:]]*#/ && NF >= 3 { found = 1 } END { exit !found }' "$signers" 
 # omits the source tarball, the SBOM, or the provenance record verifies
 # less than "the set". Guards a malformed (honest-key-signed) release, not
 # an attacker.
-grep -Eq '^[0-9a-f]{64}  Sentinel-.+\.tar\.gz$' "$sums" \
-    || fail "SHA256SUMS does not cover a Sentinel source tarball"
+grep -Eq '^[0-9a-f]{64}  Tainlock-.+\.tar\.gz$' "$sums" \
+    || fail "SHA256SUMS does not cover a Tainlock source tarball"
 for required in sbom.spdx.json provenance.json; do
     grep -Eq "^[0-9a-f]{64}  ${required//./\\.}\$" "$sums" \
         || fail "SHA256SUMS does not cover ${required} — the signature must cover the whole artifact set"
@@ -81,7 +81,7 @@ if [ -n "$unlisted" ]; then
     fail "entr(ies) in $distdir not covered by the signed SHA256SUMS: ${unlisted}— remove them and re-verify (the signature vouches only for what it lists)"
 fi
 # `-mindepth 1` with no type filter on purpose: the previous sweep matched only
-# files and symlinks, so a planted SUBDIRECTORY (dist/extra/Sentinel-v9.9.9.tar.gz)
+# files and symlinks, so a planted SUBDIRECTORY (dist/extra/Tainlock-v9.9.9.tar.gz)
 # sat beside a passing set while this script printed a verdict it describes as
 # covering the directory. A directory is not coverable by a digest list, so its
 # presence is itself the finding.

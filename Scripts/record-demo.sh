@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# record-demo.sh — capture `swift run SentinelDemo` as an asciinema cast, and
+# record-demo.sh — capture `swift run TainlockDemo` as an asciinema cast, and
 # optionally render it to a GIF for the README and for talks.
 #
 # WHY A SCRIPT AND NOT A ONE-LINER
@@ -95,7 +95,7 @@ fi
 mkdir -p -- "$OUT_DIR"
 
 # Name the artifact after the last non-flag argument (`--attack encoded-exfil`
-# gives `sentinel-encoded-exfil.cast`), so several recordings can coexist.
+# gives `tainlock-encoded-exfil.cast`), so several recordings can coexist.
 label="demo"
 for arg in ${DEMO_ARGS[@]+"${DEMO_ARGS[@]}"}; do
     case "$arg" in
@@ -108,19 +108,19 @@ done
 case "$label" in
     ""|*[!A-Za-z0-9._-]*) label="demo" ;;
 esac
-cast="$OUT_DIR/sentinel-$label.cast"
-gif="$OUT_DIR/sentinel-$label.gif"
+cast="$OUT_DIR/tainlock-$label.cast"
+gif="$OUT_DIR/tainlock-$label.gif"
 
-# SENTINEL_DEMO_BINARY exists so this script's one security-relevant behaviour —
+# TAINLOCK_DEMO_BINARY exists so this script's one security-relevant behaviour —
 # refusing to record a demo that failed — can itself be tested. CI points it at a
 # command that always fails and asserts no cast is written. A refusal nobody has
 # watched happen is a claim, not a control, and `bash -n` proves only that the
 # file parses.
-binary="${SENTINEL_DEMO_BINARY:-.build/release/SentinelDemo}"
+binary="${TAINLOCK_DEMO_BINARY:-.build/release/TainlockDemo}"
 
-if [ -z "${SENTINEL_DEMO_BINARY:-}" ]; then
+if [ -z "${TAINLOCK_DEMO_BINARY:-}" ]; then
     echo "==> building (release) so the capture contains the demo, not the compiler"
-    swift build -c release --product SentinelDemo
+    swift build -c release --product TainlockDemo
 fi
 
 if [ ! -x "$binary" ]; then
@@ -159,7 +159,7 @@ fi
 # does not come with a zero is deleted rather than published. The status capture
 # is visible in the cast's metadata; that small untidiness is the price of the
 # recorded run being the one that was verified.
-status_file="$(mktemp -t sentinel-demo-status.XXXXXX)"
+status_file="$(mktemp -t tainlock-demo-status.XXXXXX)"
 trap 'rm -f "$status_file"' EXIT
 
 echo "==> recording to $cast"
@@ -167,7 +167,7 @@ rm -f "$cast"
 asciinema rec "$cast" \
     --cols "$COLUMNS_WIDTH" \
     --rows "$ROWS_HEIGHT" \
-    --title "Sentinel — a real prompt injection, deterministically refused" \
+    --title "Tainlock — a real prompt injection, deterministically refused" \
     --command "$(printf '%q' "$binary") --require-endpoint $(demo_args); printf '%s' \$? > $(printf '%q' "$status_file")" \
     --overwrite
 
@@ -222,7 +222,7 @@ cat <<EOF
 
 Embed in the README with:
 
-    [![Sentinel demo]($gif)](#see-it-in-under-a-minute)
+    [![Tainlock demo]($gif)](#see-it-in-under-a-minute)
 
 Recordings are git-ignored by default — they are build artifacts of a command
 anyone can run, not sources. Commit one deliberately if you want it in the repo.

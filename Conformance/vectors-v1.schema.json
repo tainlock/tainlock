@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:sentinel:conformance-vectors:v1",
-  "title": "Sentinel conformance vectors, format version 1",
+  "$id": "urn:tainlock:conformance-vectors:v1",
+  "title": "Tainlock conformance vectors, format version 1",
   "description": "Pure-data conformance test vectors for the deterministic agent-action gate specification (SPEC.md). This schema is a portable convenience for other implementations; the normative acceptance rules are the fail-closed loader described in CONFORMANCE.md, which is strictly at least as strict as this schema.",
   "type": "object",
   "required": ["conformanceVectorsVersion", "specVersion", "policyFormatVersion", "groups"],

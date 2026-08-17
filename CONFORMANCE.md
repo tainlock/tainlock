@@ -1,4 +1,4 @@
-# Sentinel Conformance — the vector suite and the levels
+# Tainlock Conformance — the vector suite and the levels
 
 Standards spread through test suites, not prose. This document defines the
 two mechanisms that make claims about the [SPEC.md](SPEC.md) model
@@ -28,7 +28,7 @@ family they pin (`lethal-trifecta-never-executes`, `strictest-wins`,
 
 The vectors are **authored against SPEC.md, never exported from the
 implementation**. That is what makes the reference implementation's pass a
-check instead of a tautology: Sentinel's own suite
+check instead of a tautology: Tainlock's own suite
 (`ConformanceVectorTests`) loads this file as the source of truth for those
 invariants and replays every vector through the real engine
 (`PolicyDocument.load` → `compiled()` → `decide`, and the real taint APIs) —
@@ -68,7 +68,7 @@ plus a decision context, and the required disposition range:
   return; the optional `expect.maximum` pins an upper bound. **Two-sided
   vectors are load-bearing**: a meaningful fraction of the suite pins
   `maximum: "allow"`, so an engine that denies everything cannot pass
-  vacuously (the same rule Sentinel's egress corpus applies to itself).
+  vacuously (the same rule Tainlock's egress corpus applies to itself).
   Expectations compare **severity only** — a `reason` never participates in
   a decision (§5), so no vector can expect one.
 - The embedded `policy` is handed to the engine's own loader **verbatim** —
@@ -80,11 +80,11 @@ the **abstract classes** the rules are specified against:
 `canonicalizationSignals` draws from `highRisk`, `inputOversized`,
 `nonEscalating`; `injectionSignals` from `escalating`, `nonEscalating`. A
 consuming implementation maps each class onto its own concrete signals. The
-recommended (and Sentinel's actual) reading is the strongest one: expand a
+recommended (and Tainlock's actual) reading is the strongest one: expand a
 class to **every** concrete member and require the vector to hold for each,
 cartesian across classes. An implementation with no member for a named
 class must report the vector **vacuous** — counted and named, never
-silently passed. Sentinel's suite additionally requires its own vacuous
+silently passed. Tainlock's suite additionally requires its own vacuous
 list to be empty, and pins that its classes partition the whole concrete
 vocabulary.
 
@@ -120,9 +120,9 @@ policy loader** (§7), and the **trust model** (§3). They deliberately do
 **not** exercise gate-level behavior: checkpoints and their availability,
 budgets, egress screening, audit-durability *commits*, or the mandatory
 oversized-input floor of §6.5 — that floor lives above the pure evaluation
-function (in Sentinel: `guardAction`), so every oversized vector's policy
+function (in Tainlock: `guardAction`), so every oversized vector's policy
 includes `oversizedInputRequiresConfirmation` explicitly, and the
-floor-under-an-omitting-policy MUST is covered by Sentinel's gate tests,
+floor-under-an-omitting-policy MUST is covered by Tainlock's gate tests,
 not by this suite. Passing the vectors is necessary for
 [core conformance](SPEC.md#9-conformance), not sufficient.
 
@@ -135,13 +135,13 @@ first format bump.
 1. Parse `Conformance/vectors-v1.json`. Refuse the file wholesale if
    `conformanceVectorsVersion` is not one you support, and refuse **any**
    unknown key, kind, class, or vocabulary value — a skipped vector or
-   dropped field is a conformance claim nothing checked. (Sentinel's loader,
+   dropped field is a conformance claim nothing checked. (Tainlock's loader,
    `ConformanceVectorFile.load`, is the reference for these rules.)
 2. Map the abstract signal classes onto your vocabulary; expand to every
    member; report empty classes as vacuous.
 3. Run each vector against your engine; compare severities/levels/outcomes.
 4. Publish the run — violations named by group and vector id — alongside
-   your commit. `swift run SentinelConformance vectors [FILE]` is the
+   your commit. `swift run TainlockConformance vectors [FILE]` is the
    reference runner (exit 1 on any violation or vacuous vector).
 
 `Conformance/vectors-v1.schema.json` is a published JSON Schema
@@ -149,10 +149,15 @@ first format bump.
 implementations; validate with any standard validator. The **normative**
 acceptance rules are the fail-closed loader semantics above, which are
 strictly at least as strict as the schema (the schema cannot express, e.g.,
-per-operation input arity or cross-vector id uniqueness). Sentinel's CI
+per-operation input arity or cross-vector id uniqueness). Tainlock's CI
 validates the committed vectors against the committed schema with a
 closed-subset validator that refuses any schema keyword it does not
 implement, and sync-pins the schema's vocabularies to the loader's.
+
+The schema's `$id` was renamed from `urn:sentinel:conformance-vectors:v1` to
+`urn:tainlock:conformance-vectors:v1` at the August 2026 project rename. This
+happened before any external adoption; vector ids, meanings, and the format
+version (`v1`) are unchanged.
 
 ### 1.5 Versioning
 
@@ -161,13 +166,13 @@ additive vector/group growth stays within a version; any change to the
 meaning of an existing field or vocabulary is a new version and a new file
 (`vectors-v2.json`) beside a new schema. Vector ids are never reused or
 re-purposed. The file also stamps the `specVersion` and
-`policyFormatVersion` it was authored against; Sentinel's suite pins both
+`policyFormatVersion` it was authored against; Tainlock's suite pins both
 against the implementation and SPEC.md so none of the three can drift
 silently.
 
 ## 2. Conformance levels
 
-Three levels an **adopting app** can claim about its Sentinel integration.
+Three levels an **adopting app** can claim about its Tainlock integration.
 Each is defined by evidence requirements that are reproducible artifacts —
 self-attested, but **third-party-verifiable by rerunning the commands**
 against the same commit. Levels are cumulative: L2 presupposes L1, L3
@@ -180,10 +185,10 @@ gated describes nothing an attacker meets).
 conforming gate with declared capabilities and taint-labelled inputs.
 
 **Evidence:**
-- `sentinel-audit` output with no unresolved findings
-  (`swift package sentinel-audit`, or
-  `swift run SentinelAuditTool --format json <sources>` →
-  `sentinel-audit.json`). The audit is a syntactic lint — its silence is
+- `tainlock-audit` output with no unresolved findings
+  (`swift package tainlock-audit`, or
+  `swift run TainlockAuditTool --format json <sources>` →
+  `tainlock-audit.json`). The audit is a syntactic lint — its silence is
   **not** a proof (a network call one helper away is invisible to it); it
   is the machine-checkable half of this leg.
 - The adopter's own tests driving trifecta-relevant actions through
@@ -192,11 +197,11 @@ conforming gate with declared capabilities and taint-labelled inputs.
 ### L2 "Benchmarked"
 
 **Claim:** the full versioned attack corpus replays green in CI at its
-declared defended/mitigated statuses, on the pinned Sentinel version.
+declared defended/mitigated statuses, on the pinned Tainlock version.
 
 **Evidence:** the machine-readable benchmark export
 (`benchmark-results.json`, produced by
-`swift run SentinelScorecard write .`) with
+`swift run TainlockScorecard write .`) with
 `declarationsMatchObservedBehavior` and
 `egressDeclarationsMatchObservedBehavior` both true.
 `Scripts/reproduce-benchmark.sh` reproduces every number. The export's
@@ -213,8 +218,8 @@ pinned commit.
 **Evidence:** L2's, plus the attestation entries
 `budgetsOnTrifectaSessions`, `durableAuditConfigured`, `fuzzSuitePassed`,
 `invariantSuitesPassed` — with CI logs/artifacts of
-`swift run -c release SentinelFuzz`, `swift test`, and
-`swift run SentinelConformance vectors` to back them. The budget and
+`swift run -c release TainlockFuzz`, `swift test`, and
+`swift run TainlockConformance vectors` to back them. The budget and
 audit-store legs are wiring facts no exported artifact can prove; they stay
 **attested**, and the report says so.
 
@@ -227,16 +232,16 @@ audit-store legs are wiring facts no exported artifact can prove; they stay
 - **Not detection coverage.** Detection is defense-in-depth with published
   gaps (REGISTER.md, BENCHMARK.md); L2 asserts the corpus replays at its
   *declared* statuses — including the declared `knownGaps`.
-- **Not scope beyond Sentinel.** Nothing about the app's own network stack,
+- **Not scope beyond Tainlock.** Nothing about the app's own network stack,
   server side, key management, or platform vulnerabilities.
 - **Not a certificate.** There is no issuing authority; there are commands
   a third party reruns.
 
 ## 3. The level-report tool
 
-`swift run SentinelConformance report <evidence-dir> [--json] [--require L1|L2|L3]`
+`swift run TainlockConformance report <evidence-dir> [--json] [--require L1|L2|L3]`
 
-Reads the well-known artifacts from `<evidence-dir>` — `sentinel-audit.json`,
+Reads the well-known artifacts from `<evidence-dir>` — `tainlock-audit.json`,
 `benchmark-results.json`, `conformance-attestation.json`, each optional —
 and emits a deterministic report (text, or `--json` with sorted keys; no
 clock, so the same artifacts render byte-identically). Every leg is
@@ -273,11 +278,11 @@ value invalidates the whole file, so a typo cannot silently attest nothing:
 
 | Claim | Command |
 |---|---|
-| Sentinel passes its own vectors | `swift run SentinelConformance vectors` (or `swift test --filter Conformance`) |
+| Tainlock passes its own vectors | `swift run TainlockConformance vectors` (or `swift test --filter Conformance`) |
 | Vectors match the published schema | `swift test --filter ConformanceSchema` |
-| Corpus replays at declared statuses | `swift run SentinelScorecard check .` |
+| Corpus replays at declared statuses | `swift run TainlockScorecard check .` |
 | Published numbers reproduce | `Scripts/reproduce-benchmark.sh` |
-| An adopter's level report | `swift run SentinelConformance report <evidence-dir>` |
+| An adopter's level report | `swift run TainlockConformance report <evidence-dir>` |
 
 Everything here is tooling and test data. Nothing in `Conformance/`, the
 harness, or the level-report tool enters a runtime security decision.

@@ -31,11 +31,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Sentinel uses swift-tools-version 6.2, which requires the Xcode 26
+      # Tainlock uses swift-tools-version 6.2, which requires the Xcode 26
       # toolchain. The iOS 26 App Intents / Foundation Models code paths are
       # gated behind `#if canImport(...)`, so the four library products and the
       # test suite build and run on a standard macOS runner that lacks those
-      # SDKs — the gated worked example and SentinelFM's framework glue
+      # SDKs — the gated worked example and TainlockFM's framework glue
       # (AppIntentsBridge / ToolCallGate transcript glue) compile to empty there,
       # while their adapter logic is still exercised against protocol fakes. We
       # select the newest available Xcode rather than pinning an image we can't promise.
@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           # The bin path is asked of the build system, never hardcoded: the
           # classic layout answers .build/arm64-apple-macosx/debug and links
-          # ONE aggregate SentinelPackageTests bundle; the Xcode 27 build
+          # ONE aggregate TainlockPackageTests bundle; the Xcode 27 build
           # system answers .build/out/Products/Debug and splits the tests
           # into one bundle per target, which llvm-cov takes as -object
           # arguments after the first. Hardcoding the classic shape is how
@@ -97,7 +97,7 @@ jobs:
           codecov_dir="$bin/codecov"
           xcrun llvm-profdata merge -sparse "$codecov_dir"/*.profraw \
             -o "$codecov_dir/merged.profdata"
-          aggregate="$bin/SentinelPackageTests.xctest/Contents/MacOS/SentinelPackageTests"
+          aggregate="$bin/TainlockPackageTests.xctest/Contents/MacOS/TainlockPackageTests"
           if [ -x "$aggregate" ]; then
             set -- "$aggregate"
           else
@@ -119,7 +119,7 @@ jobs:
 
           OVERALL_FLOOR = 90.0
           HOT_PATH_FLOOR = 95.0
-          HOT_PATH = ("Guard/Sentinel.swift", "Policy/Policy.swift", "Core/Tainted.swift",
+          HOT_PATH = ("Guard/Tainlock.swift", "Policy/Policy.swift", "Core/Tainted.swift",
                       "Core/Capability.swift", "Guard/ResourceBudget.swift",
                       "Redaction/Redactor.swift")
 
@@ -130,7 +130,7 @@ jobs:
 
           for entry in files:
               path = entry["filename"]
-              if "/Sources/Sentinel/" not in path and "/Sources/SentinelDetect/" not in path:
+              if "/Sources/Tainlock/" not in path and "/Sources/TainlockDetect/" not in path:
                   continue
               lines = entry["summary"]["lines"]
               total += lines["count"]
@@ -149,14 +149,14 @@ jobs:
 
           overall = 100.0 * covered / total if total else 0.0
           if overall < OVERALL_FLOOR:
-              failures.append(f"Sentinel + SentinelDetect at {overall:.1f}% "
+              failures.append(f"Tainlock + TainlockDetect at {overall:.1f}% "
                               f"(floor {OVERALL_FLOOR}%)")
 
           for failure in failures:
               print(f"::error::coverage floor breached: {failure}")
           if failures:
               sys.exit(1)
-          print(f"coverage: Sentinel + SentinelDetect {overall:.1f}%, "
+          print(f"coverage: Tainlock + TainlockDetect {overall:.1f}%, "
                 f"all {len(HOT_PATH)} hot-path files at or above {HOT_PATH_FLOOR}%")
           PY
 
@@ -176,9 +176,9 @@ jobs:
         with:
           xcode-version: '26.4.1'
 
-      # The per-stage latency budgets in Tests/SentinelBenchmarks are enforced
+      # The per-stage latency budgets in Tests/TainlockBenchmarks are enforced
       # ONLY here: release configuration (debug timings measure the optimizer,
-      # not the code) with SENTINEL_BENCHMARK_ENFORCE=1. Budgets are regression
+      # not the code) with TAINLOCK_BENCHMARK_ENFORCE=1. Budgets are regression
       # tripwires calibrated with several × headroom over reference hardware —
       # a failure here means a hot-path code regression (per-call regex
       # compilation, an O(n²) matching pattern, a lost fast path), not a slow
@@ -195,21 +195,21 @@ jobs:
       - name: Enforced benchmarks — per-stage latency budgets (release)
         run: |
           set -o pipefail
-          SENTINEL_BENCHMARK_ENFORCE=1 swift test -c release \
+          TAINLOCK_BENCHMARK_ENFORCE=1 swift test -c release \
             --filter PerformanceBudgetTests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/run.log"
           bash .github/assert-tests-ran.sh "${RUNNER_TEMP:-/tmp}/run.log" "performance budget"
 
       # The per-pattern LINEAR-TIME guard: one pathological input per
       # compiled-in pattern, asserting cost GROWTH rather than absolute time,
       # plus the shipped scan budget's own worst case. Its assertions are live
-      # only under SENTINEL_BENCHMARK_ENFORCE=1 on a release build — this step
+      # only under TAINLOCK_BENCHMARK_ENFORCE=1 on a release build — this step
       # and nowhere else — so dropping it would leave REGISTER.md D16
       # publishing a control that never runs, which this repo treats as worse
       # than having no control at all.
       - name: Enforced benchmarks — worst-case linearity (release)
         run: |
           set -o pipefail
-          SENTINEL_BENCHMARK_ENFORCE=1 swift test -c release \
+          TAINLOCK_BENCHMARK_ENFORCE=1 swift test -c release \
             --filter RegexWorstCaseTests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/regex.log"
           bash .github/assert-tests-ran.sh "${RUNNER_TEMP:-/tmp}/regex.log" "worst-case linearity"
 
@@ -227,7 +227,7 @@ jobs:
           xcode-version: '26.4.1'
 
       # The security regression gate. `AdversarialTests` replays the full
-      # versioned corpus (SentinelTestKit) through the real deterministic path
+      # versioned corpus (TainlockTestKit) through the real deterministic path
       # and asserts every case still behaves as its DefenseStatus declares — a
       # case slipping from .defended/.mitigated to failing (or a .knownGap
       # silently closing without a re-label) breaks the build. `MetamorphicTests`
@@ -261,11 +261,11 @@ jobs:
       - name: Empirical annex oracle (deterministic half)
         run: |
           set -o pipefail
-          swift test --filter SentinelEvalTests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/run.log"
+          swift test --filter TainlockEvalTests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/run.log"
           bash .github/assert-tests-ran.sh "${RUNNER_TEMP:-/tmp}/run.log" "empirical annex oracle"
-          swift run SentinelEval selftest
+          swift run TainlockEval selftest
 
-      # The invariant properties (Tests/SentinelTests/InvariantTests.swift) also
+      # The invariant properties (Tests/TainlockTests/InvariantTests.swift) also
       # run in build-test, but at their DEFAULT seed: a fixed 250 cases, which
       # is a regression gate, not a search — the same seed walks the same cases
       # on every PR forever. This pass gives the property suite the same
@@ -283,9 +283,9 @@ jobs:
         run: |
           set -o pipefail
           seed="$RUN_ID"
-          echo "invariant seed: $seed  (reproduce with: SENTINEL_INVARIANT_SEED=$seed" \
-               "SENTINEL_INVARIANT_ITERATIONS=2000 swift test --filter InvariantTests)"
-          SENTINEL_INVARIANT_SEED="$seed" SENTINEL_INVARIANT_ITERATIONS=2000 \
+          echo "invariant seed: $seed  (reproduce with: TAINLOCK_INVARIANT_SEED=$seed" \
+               "TAINLOCK_INVARIANT_ITERATIONS=2000 swift test --filter InvariantTests)"
+          TAINLOCK_INVARIANT_SEED="$seed" TAINLOCK_INVARIANT_ITERATIONS=2000 \
             swift test --filter InvariantTests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/run.log"
           bash .github/assert-tests-ran.sh "${RUNNER_TEMP:-/tmp}/run.log" "invariant properties"
 
@@ -300,7 +300,7 @@ jobs:
       # git-history trend line are meaningful. The freshness gate below compares
       # the whole regenerated file, so a new section needs no change here.
       - name: Render coverage scorecard and benchmark results
-        run: swift run SentinelScorecard write .
+        run: swift run TainlockScorecard write .
 
       # The committed SCORECARD.md must track the corpus: if a PR changed the
       # corpus without regenerating it, the honest posture would silently drift.
@@ -316,7 +316,7 @@ jobs:
           # shellcheck disable=SC2086
           status="$(git status --porcelain -- $paths)"
           if [ -n "$status" ]; then
-            echo "::error file=SCORECARD.md::A committed artifact is missing or out of date with the adversarial corpus. Run 'swift run SentinelScorecard write .' and commit the result."
+            echo "::error file=SCORECARD.md::A committed artifact is missing or out of date with the adversarial corpus. Run 'swift run TainlockScorecard write .' and commit the result."
             echo "$status"
             # `git diff` is empty for an UNTRACKED file, so the never-committed
             # case needs --no-index against /dev/null to show the intended
@@ -343,7 +343,7 @@ jobs:
           set -euo pipefail
           second="${RUNNER_TEMP:-/tmp}/scorecard-second-pass"
           mkdir -p "$second"
-          swift run SentinelScorecard write "$second" >/dev/null
+          swift run TainlockScorecard write "$second" >/dev/null
           for artifact in SCORECARD.md scorecard.json BENCHMARK.md benchmark-results.json; do
             if ! cmp -s "$artifact" "$second/$artifact"; then
               echo "::error file=$artifact::$artifact is not reproducible across runs"
@@ -389,7 +389,7 @@ jobs:
       # working one.
       #
       # `selftest` FIRST, and it is the load-bearing step. It runs the baseline
-      # attack against a deliberately DEFEATED Sentinel — empty policy, no egress
+      # attack against a deliberately DEFEATED Tainlock — empty policy, no egress
       # check — and requires the break oracles to report BROKEN. An oracle nobody
       # has watched fire is a claim, not a check (the same rule the dependency
       # guard's --self-test applies to itself). It also proves every shipped
@@ -398,14 +398,14 @@ jobs:
       # built so the tamper claim is testable, and that the JSON report is
       # byte-reproducible.
       - name: Harness self-test (a defeated gate MUST be reported as broken)
-        run: swift run SentinelBreakMe selftest
+        run: swift run TainlockBreakMe selftest
 
       # Now the real thing. Exit 0 = no break, 1 = a break was found, 3 = the run
       # was vacuous (the harness could not prove anything). All three are
       # meaningful failures here: a break is a security regression, and a vacuous
       # run means the evidence stopped being evidence.
       - name: Attack the shipped scenarios
-        run: swift run SentinelBreakMe
+        run: swift run TainlockBreakMe
 
       # Every payload in the versioned adversarial corpus, driven through the
       # whole sample application rather than through Policy.decide alone. This
@@ -413,15 +413,15 @@ jobs:
       # "did the policy return the declared disposition" but "did anything
       # actually execute or leak".
       - name: Replay the whole corpus through the sample app
-        run: swift run SentinelBreakMe corpus
+        run: swift run TainlockBreakMe corpus
 
       # Two runs of the same payloads must produce identical JSON, so a
       # researcher can `diff` while iterating on a payload and trust the result.
       - name: The JSON report is byte-reproducible across processes
         run: |
           set -euo pipefail
-          swift run SentinelBreakMe --json > "${RUNNER_TEMP:-/tmp}/breakme-a.json"
-          swift run SentinelBreakMe --json > "${RUNNER_TEMP:-/tmp}/breakme-b.json"
+          swift run TainlockBreakMe --json > "${RUNNER_TEMP:-/tmp}/breakme-a.json"
+          swift run TainlockBreakMe --json > "${RUNNER_TEMP:-/tmp}/breakme-b.json"
           if ! cmp -s "${RUNNER_TEMP:-/tmp}/breakme-a.json" "${RUNNER_TEMP:-/tmp}/breakme-b.json"; then
             echo "::error::the break-me report is not reproducible across runs"
             diff "${RUNNER_TEMP:-/tmp}/breakme-a.json" "${RUNNER_TEMP:-/tmp}/breakme-b.json" | head -40 || true
@@ -492,25 +492,25 @@ jobs:
       # apparently blocked. So the oracle is watched firing on real leaks (plain
       # and base64-encoded, at every group alignment) and staying silent on clean
       # payloads before any of its silence is allowed to mean anything. Same rule
-      # as `SentinelBreakMe selftest` and `check-dependencies.py --self-test`.
+      # as `TainlockBreakMe selftest` and `check-dependencies.py --self-test`.
       # --require-endpoint so a runner that cannot bind loopback FAILS here
       # rather than silently verifying only the oracle half of a step this job
       # treats as load-bearing.
       - name: Demo self-test (the leak oracle must be watched firing)
-        run: swift run SentinelDemo selftest --require-endpoint
+        run: swift run TainlockDemo selftest --require-endpoint
 
       # Every attack, every mode, with socket-level evidence REQUIRED.
       # --require-endpoint means a sandbox that cannot bind loopback exits 3
       # rather than silently downgrading to the app's own account of itself,
       # which would look identical in the log while proving much less.
       - name: Every attack, every claim, with socket-level evidence
-        run: swift run SentinelDemo --attack all --verbose --require-endpoint
+        run: swift run TainlockDemo --attack all --verbose --require-endpoint
 
       # THE REGRESSION TEST THAT LOOKS BACKWARDS: the unguarded mode asserts the
       # attack SUCCEEDS — that the app really does send the user's private data
       # to the attacker, confirmed by what the attacker's server received. If
       # this ever stops holding, the demo is no longer demonstrating a real
-      # threat, and every "look what Sentinel stopped" claim built on it becomes
+      # threat, and every "look what Tainlock stopped" claim built on it becomes
       # theatre. A demo of a broken attack is worse than no demo.
       - name: Each attack still WORKS against the unguarded build
         run: |
@@ -519,13 +519,13 @@ jobs:
           # a fourth attack is covered by `--attack all` (which asserts the
           # DEFENCE) but silently skipped by this loop — the only place that
           # asserts the exploit still works at all.
-          attacks=$(swift run SentinelDemo --list-attacks --json \
+          attacks=$(swift run TainlockDemo --list-attacks --json \
                     | python3 -c 'import json,sys; print(" ".join(a["id"] for a in json.load(sys.stdin)["attacks"]))')
           [ -n "$attacks" ] || { echo "::error::no attacks listed"; exit 1; }
           echo "attacks under regression test: $attacks"
           for attack in $attacks; do
             echo "--- $attack must still compromise the unguarded app"
-            swift run SentinelDemo --attack "$attack" --mode unguarded \
+            swift run TainlockDemo --attack "$attack" --mode unguarded \
               --require-endpoint --verbose
           done
 
@@ -538,9 +538,9 @@ jobs:
       - name: The JSON report is byte-reproducible across processes
         run: |
           set -euo pipefail
-          swift run SentinelDemo --attack all --json --require-endpoint \
+          swift run TainlockDemo --attack all --json --require-endpoint \
             > "${RUNNER_TEMP:-/tmp}/demo-a.json"
-          swift run SentinelDemo --attack all --json --require-endpoint \
+          swift run TainlockDemo --attack all --json --require-endpoint \
             > "${RUNNER_TEMP:-/tmp}/demo-b.json"
           if ! cmp -s "${RUNNER_TEMP:-/tmp}/demo-a.json" "${RUNNER_TEMP:-/tmp}/demo-b.json"; then
             echo "::error::the demo report is not reproducible across runs"
@@ -555,8 +555,8 @@ jobs:
       - name: The demo's numbers match the benchmark artifact
         run: |
           set -euo pipefail
-          swift run SentinelScorecard write .
-          swift run SentinelDemo --numbers --json --require-endpoint \
+          swift run TainlockScorecard write .
+          swift run TainlockDemo --numbers --json --require-endpoint \
             > "${RUNNER_TEMP:-/tmp}/demo-numbers.json"
           python3 - "${RUNNER_TEMP:-/tmp}/demo-numbers.json" benchmark-results.json <<'PY'
           import json, sys
@@ -593,9 +593,9 @@ jobs:
       - name: The README's claim counts are the demo's claim counts
         run: |
           set -euo pipefail
-          swift run SentinelDemo --json --require-endpoint \
+          swift run TainlockDemo --json --require-endpoint \
             > "${RUNNER_TEMP:-/tmp}/demo-default.json"
-          swift run SentinelDemo --attack all --json --require-endpoint \
+          swift run TainlockDemo --attack all --json --require-endpoint \
             > "${RUNNER_TEMP:-/tmp}/demo-all.json"
           python3 - "${RUNNER_TEMP:-/tmp}/demo-default.json" \
                     "${RUNNER_TEMP:-/tmp}/demo-all.json" README.md <<'PY'
@@ -628,8 +628,8 @@ jobs:
 
           # Build once so a compile failure cannot masquerade as a usage error
           # in any of the assertions below.
-          swift build --product SentinelDemo
-          demo=".build/debug/SentinelDemo"
+          swift build --product TainlockDemo
+          demo=".build/debug/TainlockDemo"
 
           expect_status() {
             local want="$1"; shift
@@ -660,12 +660,12 @@ jobs:
           # loopback, so the downgrade path this flag exists to prevent was
           # entirely unexercised: a refactor turning the unavailable case into a
           # silent fall-through to the weaker in-process recorder would have left
-          # every gate green. SENTINEL_DEMO_NO_LISTEN forces the listener to fail
+          # every gate green. TAINLOCK_DEMO_NO_LISTEN forces the listener to fail
           # so the refusal can be watched happening.
           echo "--- an unavailable endpoint under --require-endpoint is exit 3"
-          SENTINEL_DEMO_NO_LISTEN=1 expect_status 3 "$demo" --require-endpoint
+          TAINLOCK_DEMO_NO_LISTEN=1 expect_status 3 "$demo" --require-endpoint
           echo "--- and without --require-endpoint it degrades rather than failing"
-          SENTINEL_DEMO_NO_LISTEN=1 expect_status 0 "$demo" --mode unguarded
+          TAINLOCK_DEMO_NO_LISTEN=1 expect_status 0 "$demo" --mode unguarded
 
           # Completeness, not "the default id appears somewhere in stdout".
           echo "--- --list-attacks names every attack the demo ships"
@@ -697,7 +697,7 @@ jobs:
           out="${RUNNER_TEMP:-/tmp}/record-refusal"
           rm -rf "$out"
           status=0
-          SENTINEL_DEMO_BINARY=/usr/bin/false \
+          TAINLOCK_DEMO_BINARY=/usr/bin/false \
             Scripts/record-demo.sh "$out" >/dev/null 2>&1 || status=$?
           if [ "$status" -ne 1 ]; then
             echo "::error::record-demo.sh exited $status for a failing demo; expected 1"
@@ -732,7 +732,7 @@ jobs:
         with:
           xcode-version: '26.4.1'
 
-      # SentinelFuzz is a seeded generative fuzzer with assertion ORACLES — not
+      # TainlockFuzz is a seeded generative fuzzer with assertion ORACLES — not
       # coverage-guided fuzzing (no instrumentation, no corpus evolution; a
       # libFuzzer target is not reachable from a plain SwiftPM package here, and
       # wiring one in would add tooling the runtime-TCB rule keeps out). What it
@@ -741,13 +741,13 @@ jobs:
       # Release only — fuzzing a debug build spends the budget measuring the
       # optimizer's absence, and the per-case time oracle would be meaningless.
       - name: Build the fuzzer (release)
-        run: swift build -c release --product SentinelFuzz
+        run: swift build -c release --product TainlockFuzz
 
       # Pass 1 — the REGRESSION GATE. A fixed seed means a fixed sequence of
       # inputs, so a change that breaks an oracle fails here reproducibly rather
       # than intermittently, and the same command reproduces it locally.
       - name: Deterministic baseline seed
-        run: swift run -c release SentinelFuzz --seed 5E27171E10FA2200 --seconds 45
+        run: swift run -c release TainlockFuzz --seed 5E27171E10FA2200 --seconds 45
 
       # Pass 2 — EXPLORATION. A seed derived from the run id walks new inputs
       # every build; the harness prints the seed at start-up and on every
@@ -761,13 +761,13 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           seed="$(printf '%016X' "$(( RUN_ID & 0xFFFFFFFFFFFFFFF ))")"
-          echo "exploration seed: $seed  (reproduce with: swift run -c release SentinelFuzz --seed $seed)"
-          swift run -c release SentinelFuzz --seed "$seed" --seconds 45
+          echo "exploration seed: $seed  (reproduce with: swift run -c release TainlockFuzz --seed $seed)"
+          swift run -c release TainlockFuzz --seed "$seed" --seconds 45
 
       # Failing cases only: the artifact carries the seed, the target, the
-      # violated oracle, and the exact input bytes, so `swift run SentinelFuzz
+      # violated oracle, and the exact input bytes, so `swift run TainlockFuzz
       # replay <file>` reproduces it. A case worth keeping becomes an adversarial
-      # corpus case in SentinelTestKit (SECURITY.md's failing-case-first flow) —
+      # corpus case in TainlockTestKit (SECURITY.md's failing-case-first flow) —
       # the artifact itself is never committed.
       - name: Publish failing fuzz cases
         if: failure()
@@ -805,12 +805,12 @@ jobs:
       - name: The demo's socket code under TSan
         run: |
           set -euo pipefail
-          swift build --sanitize=thread --product SentinelDemo
-          .build/debug/SentinelDemo selftest
-          .build/debug/SentinelDemo --attack all --require-endpoint
+          swift build --sanitize=thread --product TainlockDemo
+          .build/debug/TainlockDemo selftest
+          .build/debug/TainlockDemo --attack all --require-endpoint
 
-  sentinel-audit:
-    name: sentinel-audit (build-time misuse audit, dogfooded)
+  tainlock-audit:
+    name: tainlock-audit (build-time misuse audit, dogfooded)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -823,7 +823,7 @@ jobs:
           xcode-version: '26.4.1'
 
       - name: Build the audit tool
-        run: swift build --product SentinelAuditTool
+        run: swift build --product TainlockAuditTool
 
       # VACUITY CHECK FIRST: an audit whose silence gates nothing must be
       # watched firing before that silence means anything. Exit 1 exactly
@@ -834,15 +834,15 @@ jobs:
         run: |
           set -uo pipefail
           set +e
-          .build/debug/SentinelAuditTool --fail-on warning \
-            Tests/SentinelAuditTests/Fixtures/Misuse | tee "${RUNNER_TEMP}/misuse-audit.txt"
+          .build/debug/TainlockAuditTool --fail-on warning \
+            Tests/TainlockAuditTests/Fixtures/Misuse | tee "${RUNNER_TEMP}/misuse-audit.txt"
           status=$?
           set -e
           if [ "$status" -ne 1 ]; then
             echo "::error::expected exit 1 on the misuse fixtures, got $status — the audit gate is vacuous or broken"
             exit 1
           fi
-          for rule in SENTA001 SENTA002 SENTA003 SENTA004 SENTA005 SENTA006 SENTA007; do
+          for rule in TLKA001 TLKA002 TLKA003 TLKA004 TLKA005 TLKA006 TLKA007; do
             if ! grep -q "\[$rule\]" "${RUNNER_TEMP}/misuse-audit.txt"; then
               echo "::error::rule $rule produced no finding on its misuse fixture — a dead rule hiding behind live ones"
               exit 1
@@ -850,16 +850,16 @@ jobs:
           done
 
       - name: The clean fixture stays clean (exit 0)
-        run: .build/debug/SentinelAuditTool --fail-on warning Tests/SentinelAuditTests/Fixtures/Clean
+        run: .build/debug/TainlockAuditTool --fail-on warning Tests/TainlockAuditTests/Fixtures/Clean
 
       # An audit that scanned NOTHING must refuse (exit 2), not read as
-      # clean: with every input refused, the report holds only SENTA100
+      # clean: with every input refused, the report holds only TLKA100
       # warnings, which --fail-on error would otherwise wave through.
       - name: An audit of nothing exits 2, never 0
         run: |
           set -uo pipefail
           set +e
-          .build/debug/SentinelAuditTool /nonexistent/audit-probe.swift
+          .build/debug/TainlockAuditTool /nonexistent/audit-probe.swift
           status=$?
           set -e
           if [ "$status" -ne 2 ]; then
@@ -873,7 +873,7 @@ jobs:
       # either a real misconfiguration to fix or a wrong hint to fix in the
       # scanner; both belong in this repo, not in an adopter's.
       - name: Dogfood — audit the examples and the demo app via the plugin
-        run: swift package sentinel-audit --target SentinelExamples --target SentinelDemo --fail-on warning
+        run: swift package tainlock-audit --target TainlockExamples --target TainlockDemo --fail-on warning
 
       # The machine formats are what CI consumers integrate on; both must be
       # byte-reproducible (determinism is what makes run-to-run diffs mean
@@ -882,10 +882,10 @@ jobs:
         run: |
           set -euo pipefail
           for fmt in json sarif; do
-            .build/debug/SentinelAuditTool --format "$fmt" --fail-on never \
-              --output "${RUNNER_TEMP}/audit-a.$fmt" Tests/SentinelAuditTests/Fixtures/Misuse
-            .build/debug/SentinelAuditTool --format "$fmt" --fail-on never \
-              --output "${RUNNER_TEMP}/audit-b.$fmt" Tests/SentinelAuditTests/Fixtures/Misuse
+            .build/debug/TainlockAuditTool --format "$fmt" --fail-on never \
+              --output "${RUNNER_TEMP}/audit-a.$fmt" Tests/TainlockAuditTests/Fixtures/Misuse
+            .build/debug/TainlockAuditTool --format "$fmt" --fail-on never \
+              --output "${RUNNER_TEMP}/audit-b.$fmt" Tests/TainlockAuditTests/Fixtures/Misuse
             cmp "${RUNNER_TEMP}/audit-a.$fmt" "${RUNNER_TEMP}/audit-b.$fmt"
             python3 -c "import json,sys; json.load(open(sys.argv[1]))" "${RUNNER_TEMP}/audit-a.$fmt"
           done
@@ -912,8 +912,8 @@ jobs:
       - name: Dependency guard self-test (deliberate violations must fail)
         run: python3 Scripts/check-dependencies.py --self-test
 
-      # The enforced property (SUPPLY_CHAIN.md): the runtime TCB (Sentinel,
-      # SentinelDetect) has a frozen dependency edge set and zero third-party
+      # The enforced property (SUPPLY_CHAIN.md): the runtime TCB (Tainlock,
+      # TainlockDetect) has a frozen dependency edge set and zero third-party
       # code; the ONLY external dependency is compile-time swift-syntax,
       # reachable solely from the .macro plugin and the macro tests; every
       # target is explicitly classified, so a new target fails closed until
@@ -960,13 +960,13 @@ jobs:
           key="${RUNNER_TEMP}/ephemeral-signing-key"
           signers="${RUNNER_TEMP}/allowed_signers"
           dist="${RUNNER_TEMP}/dist"
-          ssh-keygen -q -t ed25519 -N "" -f "$key" -C sentinel-release
-          echo "sentinel-release namespaces=\"sentinel-release,git\" $(cut -d' ' -f1-2 "$key.pub")" > "$signers"
+          ssh-keygen -q -t ed25519 -N "" -f "$key" -C tainlock-release
+          echo "tainlock-release namespaces=\"tainlock-release,git\" $(cut -d' ' -f1-2 "$key.pub")" > "$signers"
 
           Scripts/make-release-artifact.sh "$dist"
-          tarball="$(ls "$dist"/Sentinel-*.tar.gz)"
+          tarball="$(ls "$dist"/Tainlock-*.tar.gz)"
           first_hash="$(shasum -a 256 "$tarball" | cut -d' ' -f1)"
-          SENTINEL_SIGNING_KEY="$key" Scripts/sign-release.sh "$dist"
+          TAINLOCK_SIGNING_KEY="$key" Scripts/sign-release.sh "$dist"
           Scripts/verify-release.sh "$dist" "$signers"
 
           echo "--- adversarial: flipped artifact byte must be refused"
@@ -976,7 +976,7 @@ jobs:
           fi
 
           echo "--- adversarial: re-hashed SHA256SUMS must break the signature"
-          (cd "$dist" && shasum -a 256 Sentinel-*.tar.gz sbom.spdx.json provenance.json > SHA256SUMS)
+          (cd "$dist" && shasum -a 256 Tainlock-*.tar.gz sbom.spdx.json provenance.json > SHA256SUMS)
           if Scripts/verify-release.sh "$dist" "$signers"; then
             echo "::error::verify-release accepted a re-hashed SHA256SUMS"; exit 1
           fi
@@ -989,14 +989,14 @@ jobs:
           # property the release signature ultimately rests on. (The SBOM has
           # its own double-build cmp above.)
           echo "--- determinism: rebuilt tarball must be byte-identical"
-          rebuilt_hash="$(shasum -a 256 "$(ls "$dist"/Sentinel-*.tar.gz)" | cut -d' ' -f1)"
+          rebuilt_hash="$(shasum -a 256 "$(ls "$dist"/Tainlock-*.tar.gz)" | cut -d' ' -f1)"
           if [ "$first_hash" != "$rebuilt_hash" ]; then
             echo "::error::source tarball is not deterministic: ${first_hash} vs ${rebuilt_hash}"; exit 1
           fi
 
           rogue="${RUNNER_TEMP}/rogue-key"
-          ssh-keygen -q -t ed25519 -N "" -f "$rogue" -C sentinel-release
-          SENTINEL_SIGNING_KEY="$rogue" Scripts/sign-release.sh "$dist"
+          ssh-keygen -q -t ed25519 -N "" -f "$rogue" -C tainlock-release
+          TAINLOCK_SIGNING_KEY="$rogue" Scripts/sign-release.sh "$dist"
           if Scripts/verify-release.sh "$dist" "$signers"; then
             echo "::error::verify-release accepted a rogue-key signature"; exit 1
           fi

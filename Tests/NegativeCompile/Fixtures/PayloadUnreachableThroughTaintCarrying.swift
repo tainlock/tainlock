@@ -8,7 +8,7 @@
 //
 // expected-error {{value of type 'any TaintCarrying' has no member 'unsafeValue'}}
 
-import Sentinel
+import Tainlock
 
 func misuse(carrier: any TaintCarrying) -> String {
     carrier.unsafeValue

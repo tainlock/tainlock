@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# Build the deterministic Sentinel release artifact set into dist/.
+# Build the deterministic Tainlock release artifact set into dist/.
 #
 # The artifact consumers actually receive from a SwiftPM library is the
 # SOURCE TREE at a tag — so the release artifact is a deterministic source
@@ -11,7 +11,7 @@
 #   gzip -n       omits the input name and timestamp from the gzip header.
 #
 # Produces, in <outdir> (default dist/):
-#   Sentinel-<version>.tar.gz    the source archive (version = git describe)
+#   Tainlock-<version>.tar.gz    the source archive (version = git describe)
 #   sbom.spdx.json               the SBOM for the same commit
 #   provenance.json              commit, tree hash, toolchain, artifact hash
 #   SHA256SUMS                   digests of all of the above — the ONE file
@@ -78,7 +78,7 @@ if [ "$(git tag --points-at HEAD | wc -l)" -gt 1 ]; then
          "release" >&2
     exit 1
 fi
-artifact="Sentinel-${version}.tar.gz"
+artifact="Tainlock-${version}.tar.gz"
 
 mkdir -p "$outdir"
 # A stale artifact next to a fresh SHA256SUMS is exactly what verification
@@ -91,7 +91,7 @@ if [ -n "$(ls -A "$outdir")" ]; then
     exit 1
 fi
 
-git archive --format=tar --prefix="Sentinel-${version}/" "$commit" \
+git archive --format=tar --prefix="Tainlock-${version}/" "$commit" \
     | gzip -n -9 > "${outdir}/${artifact}"
 
 python3 "${repo_root}/Scripts/generate-sbom.py" \
@@ -132,7 +132,7 @@ provenance = {
         "git": env["PROV_GIT"],
         "gzip": env["PROV_GZIP"],
     },
-    "reproduce": ("git archive --format=tar --prefix=Sentinel-"
+    "reproduce": ("git archive --format=tar --prefix=Tainlock-"
                   f"{env['PROV_VERSION']}/ {env['PROV_COMMIT']}"
                   " | gzip -n -9 | shasum -a 256"),
 }
