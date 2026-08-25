@@ -202,6 +202,91 @@ extension TainlockError: LocalizedError {
 
 /// The host hooks Tainlock needs from the app/OS. Injectable so the whole
 /// engine is unit-testable without a device (the test kit supplies fakes).
+///
+/// ## Isolation contract — read before implementing
+///
+/// **Every member is called from the CALLER'S isolation, not from any actor
+/// or executor of Tainlock's own.** `guardAction` is `nonisolated(nonsending)`
+/// (see ``Tainlock/guardAction(intent:capabilities:inputs:body:)`` and
+/// `DecisionToken.swift` for why: a `@MainActor` caller must be able to bind
+/// main-actor state). So a host called from a `@MainActor` context runs on the
+/// main actor, and a host called from a detached task or a background actor
+/// does not. **Nothing here promises the main actor**, and an implementation
+/// must not assume one.
+///
+/// This matters most for the two SYNCHRONOUS members. ``isDeviceLocked`` and
+/// ``checkpointAvailability`` are non-`async` and non-`throws`, and a UI app
+/// naturally wants to read UI state inside them — which invites
+/// `MainActor.assumeIsolated`, and **that traps when the assumption is
+/// wrong**. A trap inside the gate is not a crash in the host's UI layer: it
+/// is an attacker-aimable denial of service in a security control, and it
+/// takes down the decision, the audit append, and every concurrent decision
+/// in the process with it. (This is the mistake made while building the
+/// sample app that exists to demonstrate fail-closed behaviour, which is the
+/// strongest available evidence that it is the natural mistake rather than a
+/// careless one.)
+///
+/// ### Rules an implementation MUST follow
+///
+/// 1. **Never trap.** No `MainActor.assumeIsolated` (or any other
+///    `assumeIsolated`), no `precondition`/`assert`/`fatalError`, no `try!`,
+///    no force-unwrap, no force-cast, and no unchecked array or integer
+///    arithmetic in ANY member. Tainlock cannot catch a trap — nothing can —
+///    so an implementation that traps has no fail-closed behaviour to fall
+///    back to.
+/// 2. **Never block.** Do not `DispatchQueue.main.sync`, wait on a semaphore,
+///    or sleep in a synchronous member. The gate holds no lock across these
+///    calls, but a blocked cooperative-pool thread is still a stall in every
+///    decision behind it. If an answer needs the main actor, use the cached
+///    fallback in rule 3 rather than hopping synchronously.
+/// 3. **Return the STRICTER answer under uncertainty.** These are security
+///    inputs, and Principle 3 applies to the host as much as to the engine:
+///    if you cannot determine the answer here and now, `isDeviceLocked`
+///    returns `true` and `checkpointAvailability` returns `.unavailable`.
+///    Both directions cost availability, never safety — a spurious `true`
+///    triggers a real authentication, a spurious `.unavailable` denies with
+///    distinct evidence and a resumable ``PendingActionRecord``. Guessing the
+///    permissive answer is the one thing that silently weakens the gate.
+/// 4. **The `async` members may suspend, and should not trap either.**
+///    ``requestConfirmation(summary:)`` and ``authenticate(reason:)`` are
+///    `async`, so presenting UI from them is fine — hop to the main actor
+///    with `await` rather than assuming it. A host that never returns from
+///    one of them hangs that decision (the body never runs, so nothing is
+///    admitted), but it still consumes the user's attention slot and blocks
+///    the caller: prefer returning `false` to hanging.
+///
+/// ### Reference pattern for a synchronous member
+///
+/// Check the main thread rather than asserting it, and fall back stricter:
+///
+/// ```swift
+/// // Cached on the main actor whenever the app's UI state changes, so the
+/// // synchronous read never needs to hop.
+/// private let cachedAvailability = Mutex<CheckpointAvailability>(.available)
+///
+/// var checkpointAvailability: CheckpointAvailability {
+///     if Thread.isMainThread, let live = try? liveAvailabilityOnMainActor() {
+///         return live                       // best information, no hop
+///     }
+///     return cachedAvailability.withLock { $0 }   // last known, or .unavailable
+/// }
+/// ```
+///
+/// `MainActor.assumeIsolated` would be the wrong tool even guarded by
+/// `Thread.isMainThread`: the main thread and the main actor are not the same
+/// claim, and the failure mode of getting it wrong is a trap rather than a
+/// wrong answer.
+///
+/// ### What Tainlock does NOT do about this
+///
+/// Nothing enforces the above. `Sendable` bounds data races; it says nothing
+/// about termination, blocking, or isolation assumptions. There is no runtime
+/// probe and none is possible in principle — the probe that would trip the
+/// trap IS the crash it was meant to warn about. A static lint over
+/// conformers is proposed (`TainlockAuditCore`, TLKA008 — see its shape in
+/// `Assurance.swift`'s note) and is not built. Until it is, this contract is
+/// documentation, and ASSUMPTIONS B20 records that as an OPEN assumption with
+/// no compensating control.
 public protocol TainlockHost: Sendable {
     /// Present the resolved action to the user and await a yes/no.
     /// `summary` shows the CONCRETE, declassified parameters — never raw
@@ -221,6 +306,12 @@ public protocol TainlockHost: Sendable {
     func authenticate(reason: String) async -> Bool
 
     /// Whether the device is currently locked.
+    ///
+    /// Called SYNCHRONOUSLY from the caller's isolation — see the protocol's
+    /// isolation contract. Must never trap and never block; when the answer
+    /// cannot be determined here and now, return `true` (the stricter
+    /// reading: a spurious lock costs an authentication prompt, a spurious
+    /// unlock silently skips one).
     var isDeviceLocked: Bool { get }
 
     /// Whether a human checkpoint (confirmation sheet / authentication
@@ -230,6 +321,12 @@ public protocol TainlockHost: Sendable {
     /// without UI — extension processes, backgrounded apps — should override
     /// honestly so an unpresentable checkpoint denies with distinct evidence
     /// and a resumable pending-action record instead of a bare refusal.
+    ///
+    /// Called SYNCHRONOUSLY from the caller's isolation — see the protocol's
+    /// isolation contract. Must never trap and never block; when the answer
+    /// cannot be determined here and now, return `.unavailable` (the stricter
+    /// reading: the decision denies with distinct evidence rather than
+    /// presenting a sheet nobody can see and reading silence as consent).
     var checkpointAvailability: CheckpointAvailability { get }
 }
 

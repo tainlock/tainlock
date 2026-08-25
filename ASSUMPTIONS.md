@@ -111,6 +111,7 @@ compromised."; `CLAUDE.md` principle 1.
 | B17 | A host that compacts session history preserves taint across the compaction | DETECTION | one `ModelSessionTaint` across every transform is monotonic by construction; `ingestSummary` re-enters a summary at the session's exposure and stales in-flight decisions on a new marker; `recordCompaction` carries no trust knob; TLK017 flags a compacting profile with no declared carry-forward; a NEW session rebuilt from a compacted transcript needs `stage(inheriting:)` (the one hole the ratchet cannot close alone) |
 | B18 | A host that mints consent grants surfaces revocation in its own UI | OPEN | `ConsentGrantRegistry.revokeAll()` exists for the host to call and voiding stales bound decisions; grants die with the process (no persistence) and every TTL/use cap bounds the damage of one the user forgot. **None of these put a revocation control in front of the user** — only the host can |
 | B19 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
+| B20 | A `TainlockHost` implementation never traps or blocks in a member the gate calls | OPEN | **none — nothing enforces it and no runtime probe is possible**; the contract is documented on the protocol, and static rule TLKA008 is proposed, not built |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -1126,6 +1127,58 @@ still visible to an operator after the fact — detection, not escalation.
 **Source** — `Tainlock/Consent/ConsentModel.swift`;
 `Tainlock/Consent/ConsentGrant.swift` (the front-pruned window);
 `TainlockDetect/AnomalyDetector.swift`. From the P42 consent work.
+
+#### B20 — A `TainlockHost` never traps or blocks in a member the gate calls
+
+> The host's `isDeviceLocked`, `checkpointAvailability`,
+> `requestConfirmation(summary:)` and `authenticate(reason:)` return — they do
+> not trap, force-unwrap into a crash, or block the thread they are called on.
+
+**If false** — the gate dies mid-decision, and "the gate" here means the whole
+process: the decision, its audit append, and every concurrent decision behind
+it. CLAUDE.md states the rule this violates directly — *a trap in the gate is
+an attacker-aimable DoS* — and this is developer-supplied code invoked
+SYNCHRONOUSLY from inside a security decision. A blocking implementation is
+the quieter version: no crash, but a stalled cooperative-pool thread and a
+decision that never renders a verdict, which is the same availability outcome
+by a slower route.
+
+The concrete trigger is isolation, not carelessness. `guardAction` is
+`nonisolated(nonsending)` — deliberately, so a `@MainActor` caller can bind
+main-actor state — so the host runs in the CALLER'S isolation, which is the
+main actor sometimes and not others. `isDeviceLocked` and
+`checkpointAvailability` are synchronous and non-throwing, so an adopter
+wanting to read UI state inside them reaches for `MainActor.assumeIsolated`,
+which traps when the assumption is wrong. This is the mistake made while
+building the sample app whose whole purpose is to demonstrate fail-closed
+behaviour, which is the strongest available evidence that it is the natural
+mistake and not a careless one.
+
+**Direction** — OPEN.
+
+**Compensating control** — **none.** `Sendable` bounds data races and says
+nothing about termination, blocking, or isolation assumptions, and Tainlock
+cannot catch a trap because nothing can. What exists is a written contract on
+the protocol: the calling isolation is stated, trapping and blocking are
+forbidden by rule, the stricter fallback for each synchronous member is named
+(`isDeviceLocked` → `true`, `checkpointAvailability` → `.unavailable`, both
+costing availability rather than safety), and a reference pattern shows the
+main-thread check with a cached fallback instead of `assumeIsolated`.
+
+A RUNTIME probe is impossible in principle, not merely unbuilt: the probe that
+would trip the trap IS the crash it was meant to warn about, so there is no
+order in which a check could run and report. A STATIC rule can help and is
+written up as TLKA008 (`Sources/TainlockAuditCore/TLKA008-PROPOSAL.md`) —
+find `TainlockHost` conformers through the inheritance clause the App Intents
+rules already read, flag `assumeIsolated` / `precondition` / `fatalError` /
+`try!` / force-unwraps in the synchronous members. It is proposed, not built,
+and it would be a hint rather than a verification: a syntax scan cannot see a
+trap one helper away, so its silence would mean nothing.
+
+**Source** — `Tainlock/Guard/Tainlock.swift` (the protocol's isolation
+contract); `Sources/TainlockAuditCore/TLKA008-PROPOSAL.md`;
+`Tests/TainlockTests/HostContractTests.swift`. From F-19
+(AUDIT_REPORT_P51 §6).
 
 ---
 

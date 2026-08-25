@@ -155,6 +155,13 @@ public enum AuditRule: String, CaseIterable, Sendable {
     case unguardedIntentPerform = "TLKA005"
     case lockedDeviceInvocation = "TLKA006"
     case crossDeviceAuthentication = "TLKA007"
+    // TLKA008 is RESERVED, not missing: a proposed rule for a `TainlockHost`
+    // conformer that traps or blocks in a synchronous member (F-19). The
+    // design, the discovery move, the false positives it would have, and why
+    // a RUNTIME probe cannot work in principle — the probe that trips the
+    // trap is the crash it was meant to warn about — are written up in
+    // TLKA008-PROPOSAL.md beside this file. The contract it would enforce is
+    // documented on `TainlockHost` itself; ASSUMPTIONS B20 records the gap.
     case fileNotScanned = "TLKA100"
     case parseDegraded = "TLKA101"
 

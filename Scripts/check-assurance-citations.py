@@ -11,6 +11,13 @@ reassuring summary in five places. That is a class, not an incident: **a
 citation that reads as coverage but is not.** This guard attacks the class
 from the two directions a script can actually decide.
 
+**Check 0 — a code may be cited as PROPOSED, and only while it stays that
+way.** `PROPOSED_CODES` names reserved-but-unimplemented rules, with the
+reason. Such a code is exempt from check 1 — an honest ledger row does say
+"static rule TLKA008 is proposed, not built" — but the guard asserts it is
+genuinely not wired as a live rule, so the exemption cannot outlive the
+proposal.
+
 **Check 1 — every cited code exists and is exercised.** Every `TLKnnn` /
 `TLKAnnn` / `TLKMnnn` reference in THREAT_MODEL.md, COMPLIANCE.md,
 ASSUMPTIONS.md and REGISTER.md must name a code that appears in `Sources/`
@@ -62,6 +69,33 @@ import sys
 from pathlib import Path
 
 DOCS = ("THREAT_MODEL.md", "COMPLIANCE.md", "ASSUMPTIONS.md", "REGISTER.md")
+
+# Codes that are RESERVED and deliberately unimplemented. A doc may cite one —
+# an honest ledger row says "static rule TLKA008 is proposed, not built" — but
+# it must not be citable as coverage, so each entry carries the reason and the
+# guard asserts the code is genuinely NOT wired as a live rule. The moment
+# someone implements it, the assertion below fails and they must move it out of
+# this table, at which point check 1's "must be tested" rule applies. That
+# ratchet is the point: a proposal cannot quietly become a citation.
+#
+# This table exists because the guard's own first run on B20 flagged TLKA008 —
+# correctly. The fix is to make "proposed" a thing the guard understands, not
+# to loosen the rule that a cited code must be real and tested.
+PROPOSED_CODES = {
+    "TLKA008": (
+        "a trapping/blocking TainlockHost conformer (F-19). Design in "
+        "Sources/TainlockAuditCore/TLKA008-PROPOSAL.md; the contract it would "
+        "enforce is documented on the protocol; ASSUMPTIONS B20 records the gap"
+    ),
+}
+
+# `case foo = "TLKA008"` — how a live rule declares its code. A reserved code
+# appearing this way is implemented, whatever the table says.
+def wired_as_rule(root: Path, code: str) -> bool:
+    out = subprocess.run(
+        ["git", "-C", str(root), "grep", "-l", "-E", f'= *"{code}"', "--", "*.swift"],
+        capture_output=True, text=True).stdout
+    return bool(out.strip())
 
 # TLK001 (Assurance) / TLKA001 (audit-tool lint) / TLKM001 (macro diagnostic).
 CODE = re.compile(r"\bTLK[AM]?\d{3}\b")
@@ -145,9 +179,20 @@ def parse_assumptions(text: str):
     return summary, detail
 
 
-def check_citations(cited, in_sources, in_tests):
+def check_citations(cited, in_sources, in_tests, proposed=None, is_wired=None):
+    proposed = PROPOSED_CODES if proposed is None else proposed
     failures = []
     for code in sorted(cited):
+        if code in proposed:
+            # Cited but reserved. The only thing to assert is that it is still
+            # unimplemented — a code that got built while sitting in this table
+            # would be exempt from the tested-ness rule for no reason.
+            if is_wired is not None and is_wired(code):
+                failures.append(
+                    f"{code} is listed as PROPOSED but is wired as a live rule in "
+                    f"Sources/ — remove it from PROPOSED_CODES so the "
+                    f"exists-and-is-tested rule applies to it")
+            continue
         if code not in in_sources:
             failures.append(
                 f"{code} is cited in the governance docs but appears nowhere in "
@@ -187,7 +232,8 @@ def run_check(root: Path):
     for name in DOCS:
         cited |= expand_codes((root / name).read_text(encoding="utf-8"))
     failures = check_citations(cited, codes_in_tree(root, "Sources"),
-                               codes_in_tree(root, "Tests"))
+                               codes_in_tree(root, "Tests"),
+                               is_wired=lambda code: wired_as_rule(root, code))
     summary, detail = parse_assumptions((root / "ASSUMPTIONS.md").read_text(encoding="utf-8"))
     if not summary or not detail:
         failures.append("ASSUMPTIONS.md: parsed no summary rows or no detail entries — "
@@ -231,6 +277,22 @@ def self_test():
                for f in check_citations({"TLKM107"}, sources, tests)))
     expect("a real, tested code passes",
            check_citations({"TLK001", "TLK002"}, sources, tests) == [])
+
+    # A RESERVED code may be cited and is exempt from the tested-ness rule...
+    reserved = {"TLKA008": "proposed, not built"}
+    expect("a proposed code may be cited",
+           check_citations({"TLKA008"}, sources, tests, proposed=reserved,
+                           is_wired=lambda _: False) == [])
+    # ... but only while it stays unimplemented. Build it and the exemption
+    # must be removed, or it would dodge the tested-ness rule forever.
+    expect("a proposed code that got implemented fails",
+           any("wired as a live rule" in f for f in
+               check_citations({"TLKA008"}, sources, tests, proposed=reserved,
+                               is_wired=lambda _: True)))
+    # An unlisted code gets no exemption.
+    expect("an unlisted code is still judged",
+           check_citations({"TLKA009"}, sources, tests, proposed=reserved,
+                           is_wired=lambda _: False) != [])
 
     # Check 2 — the F-16 shape, replayed as it actually read before the fix.
     flattened = (

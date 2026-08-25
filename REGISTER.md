@@ -163,6 +163,7 @@ Tainlock cannot verify them, only fail closed around them.
 | A20 | The injection needles and the bounded-gap matcher cover the spellings an attacker will use | **none — detection is enumeration-bounded and always will be**; the gate keys on declared capabilities and trust, never on recognising a payload, so an unrecognised spelling costs a signal, not a verdict |
 | B10 | A custom `DurableAuditing` store reports degradation honestly | `SecureAuditLog` implements it; a dishonest store still cannot fake a successful commit |
 | B11 | Every model handoff is routed through `guardHandoff` (the shipping SDK has no hook to intercept one that is not) | **none detects a bypassed transport** (ASSUMPTIONS B11/B14); `requiresOnDeviceOnly` preemption at session creation. TLK001/002 backstop undeclared capabilities — a different failure |
+| B20 | A `TainlockHost` implementation never traps or blocks in a member the gate calls | **none** — `Sendable` bounds data races, not termination; a runtime probe is impossible in principle (the probe that trips the trap is the crash); contract documented on the protocol, static rule TLKA008 proposed not built |
 
 Full text, with degradation-if-wrong for each, in
 [`ASSUMPTIONS.md`](ASSUMPTIONS.md).
