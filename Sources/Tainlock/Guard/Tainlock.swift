@@ -1338,8 +1338,22 @@ public struct Tainlock: Sendable {
         // `Task.detached` deliberately starts a new top level.
         nonisolated(nonsending)
         func inNestingScope<T>(
-            _ token: DecisionToken, _ operation: () async throws -> T
+            _ token: DecisionToken,
+            // `nonisolated(nonsending)` is load-bearing for OVERLOAD
+            // RESOLUTION, not decoration: `TaskLocal.withValue` ships two
+            // overloads, and only a nonsending operation selects the
+            // non-deprecated one. It also states the truth — the body runs in
+            // the caller's isolation, which is what `guardAction` promises.
+            _ operation: nonisolated(nonsending) () async throws -> T
         ) async throws -> T {
+            // `isolation:`-less overload ON PURPOSE. The isolation-taking
+            // overload is deprecated from the Swift 6.4 toolchain in favour of
+            // this one, whose `nonisolated(nonsending)` semantics are exactly
+            // what this function already declares — the operation runs in the
+            // CALLER'S isolation, which is the property the whole gate is
+            // built on (see `guardAction`'s own `nonisolated(nonsending)` and
+            // DecisionToken.swift). Same behaviour, no deprecation: the older
+            // toolchain resolves this spelling too.
             try await GateNesting.$parent.withValue(
                 ParentDecision(
                     intent: intent,
@@ -1347,7 +1361,8 @@ public struct Tainlock: Sendable {
                     decisionID: token.decisionID,
                     incomingTrust: incomingTrust,
                     depth: depth),
-                operation: operation)
+                operation: operation,
+                file: #fileID, line: #line)
         }
 
         switch disposition {

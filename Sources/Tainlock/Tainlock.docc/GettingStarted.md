@@ -176,7 +176,11 @@ against the same rules — a higher tier adds vocabulary, never a fork.
 ## Test it under attack
 
 `TainlockTestKit` ships a versioned, openly-benchmarkable adversarial corpus
-(`100+` cases across every OWASP ASI 2026 category and attack class). Each case
+(`100+` cases across Tainlock's own agentic-risk categories and attack
+classes, **mapped** to OWASP ASI 2026 — eight of the ten ASI categories today;
+ASI04 (Agentic Supply Chain) and ASI10 (Rogue Agents) have no cases, and
+`BENCHMARK.md` names which identifiers are actually cited rather than
+implying the catalog is covered). Each case
 declares an honest `DefenseStatus` — `.defended`, `.mitigated`, or `.knownGap` —
 and the label drives the assertion, so a loosened gate, a weakened scanner, or a
 silently-closed gap all fail the build.

@@ -23,6 +23,20 @@ library.
 
 ---
 
+## Requirements
+
+| | |
+|---|---|
+| Toolchain | **Swift 6.2 / Xcode 26** (the version CI pins is 26.4.1) |
+| Platforms | iOS 17+ · macOS 14+ · visionOS 1+ · watchOS 10+ |
+| Foundation Models / App Intents paths | iOS 26+, gated behind `#if canImport(...)` — the core engine builds everywhere without them |
+| Dependencies | **none at runtime.** swift-syntax is used by the `@Guarded` macro plugin only, which is compile-time (see [`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md)) |
+
+An older Xcode fails at `swift build` with a tools-version error, which is why
+this sits here rather than in a closing paragraph.
+
+---
+
 ## See it in under a minute
 
 ```bash
@@ -864,9 +878,8 @@ cross-platform against protocol fakes). Validated by an exhaustive Swift Testing
 suite (95% line coverage across the `Tainlock` + `TainlockDetect` targets
 overall, with the gate/policy/taint hot path — `Tainlock.swift`, `Policy.swift`,
 `Tainted.swift`, `Capability.swift`, `ResourceBudget.swift`, `Redactor.swift` —
-at 98–100%). Built with Xcode 26 /
-Swift 6.2, iOS 17+ / macOS 14+ (Foundation Models & App Intents paths gate to
-iOS 26+ behind `#if canImport`).
+at 98–100%). Toolchain and platform requirements are under
+[Requirements](#requirements) at the top.
 
 ## License
 

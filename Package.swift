@@ -72,6 +72,15 @@ let package = Package(
         // SwiftPM forbids `unsafeFlags` in packages consumed as dependencies.
         .target(
             name: "Tainlock",
+            // The DocC catalog is EXCLUDED, not declared as a resource.
+            // Declaring it would bundle the articles into every app that links
+            // Tainlock — shipping documentation bytes to a device for no
+            // runtime purpose. Documentation is built out of band with
+            // `xcodebuild docbuild`, which reads the catalog from the source
+            // tree directly. Excluding it also silences SwiftPM's "found 1
+            // file(s) which are unhandled" warning, which was noise on every
+            // build and therefore trained everyone to skim warnings.
+            exclude: ["Tainlock.docc"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
@@ -292,6 +301,11 @@ let package = Package(
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftParser", package: "swift-syntax"),
             ],
+            // TLKA008-PROPOSAL.md lives beside the rules it would join — a
+            // design a future implementer finds where they are working, not in
+            // a docs directory nobody greps. Excluded so SwiftPM does not
+            // report it as an unhandled resource.
+            exclude: ["TLKA008-PROPOSAL.md"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // The CLI the command plugin invokes (also runnable directly as

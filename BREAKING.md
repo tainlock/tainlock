@@ -78,6 +78,15 @@ A security harness that has quietly stopped testing anything prints the same
 reassuring green as a working one. Four defenses against that, and they matter
 more than the scenarios:
 
+> **First, a scope note about where those defenses run.** This harness is an
+> executable whose value is its exit code, so it is exercised by a CI job
+> (`break-me`: self-test, then the shipped scenarios, then a two-process
+> byte-reproducibility check) and **not by a test suite**. A green local
+> `swift test` is therefore *no evidence at all* about the break-me harness —
+> grep `Tests/` for it and you find nothing. Run `swift run TainlockBreakMe
+> selftest` yourself if you want the local signal, and read the CI job if you
+> want to know what the badge actually covers here.
+
 **Every attack runs against the undefended app first.** `UnguardedMailAssistant`
 is the same pipeline with no gate, so you can see on the same payload what
 happens without Tainlock. Be precise about what that buys as a *check*, though:

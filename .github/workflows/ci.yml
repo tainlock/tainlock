@@ -1179,8 +1179,21 @@ jobs:
           swiftc -typecheck "${RUNNER_TEMP}/gate.swift"
           echo "sdk27-gate: OPEN"
 
-      - name: Build (warnings as errors, including test targets)
-        run: swift build --build-tests -Xswiftc -warnings-as-errors
+      # NO -warnings-as-errors here, deliberately, and this is the one place
+      # in the repository where that flag is absent. The xcode-27 image ships
+      # a NEWER Swift than the package pins, and a newer compiler deprecates
+      # things the pinned one does not: `TainlockRules.withPack(_:operation:
+      # isolation:)` forwards to `TaskLocal.withValue`'s isolation-taking
+      # overload, which Swift 6.4 deprecates in favour of a
+      # `nonisolated(nonsending)` one. Adopting it would change a STABLE
+      # PUBLIC signature (API_STABILITY.md), which is not something a preview
+      # lane should force. Holding this lane to a future compiler's
+      # diagnostics would make it red for reasons that have nothing to do with
+      # what it exists to verify — and a lane that is red for unrelated
+      # reasons is a lane people stop reading. The pinned toolchain's
+      # warnings-as-errors gate is unchanged and still runs in `build-test`.
+      - name: Build (including test targets)
+        run: swift build --build-tests
 
       # The decorator's own suite, named explicitly: a bare `swift test` here
       # would pass just as green if the gate had closed and the file compiled

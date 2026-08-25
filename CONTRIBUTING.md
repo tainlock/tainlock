@@ -25,7 +25,7 @@ regardless of how useful it seems.
 ## Development setup
 
 ```bash
-swift build          # builds all six library products (Tainlock, TainlockDetect, TainlockTestKit, TainlockFM, TainlockExport, TainlockMacros)
+swift build          # builds all seven library products (Tainlock, TainlockDetect, TainlockTestKit, TainlockFM, TainlockExport, TainlockConsole, TainlockMacros)
 swift test           # runs the full Swift Testing suite
 swift test --enable-code-coverage   # for coverage work on security-critical paths
 ```

@@ -1,5 +1,15 @@
 # Verifying a Tainlock release
 
+> **Read this first: no release has been signed yet, so nothing verifies
+> today.** `RELEASE_SIGNING_KEYS` — the trust anchor every step below resolves
+> against — contains zero keys. Following this procedure now correctly ends in
+> a refusal, not a success. That is the right behaviour for a project with no
+> signed release (an anchor that accepted anything would be far worse), but it
+> is worth knowing before you start rather than three commands in. The first
+> signed release appends the first key to that file; from then on, everything
+> here works as written.
+
+
 Every Tainlock release is a deterministic source archive plus an SBOM and a
 provenance record, covered by one signed `SHA256SUMS` file and a signed git
 tag. Verification needs nothing beyond git, OpenSSH (`ssh-keygen`), and a

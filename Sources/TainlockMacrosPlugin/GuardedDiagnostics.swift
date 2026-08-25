@@ -107,6 +107,24 @@ enum GuardedDiagnostics {
         + "the module name), so both are refused instead (fail closed). Restructure the parameter "
         + "or call Tainlock.guardAction by hand")
 
+    /// **Unreachable today, retained on purpose — and untested for that
+    /// reason, which is a choice rather than an oversight (AUDIT_REPORT_P42
+    /// F-5).** `Guarded.swift` gives `capabilities:` no default value, so
+    /// omitting it is a *Swift compile error* on the attribute itself and the
+    /// macro never runs. There is consequently no negative-compile fixture
+    /// for it: the harness pins a fixture's exact diagnostic, and the
+    /// diagnostic a reader would get here is the compiler's
+    /// missing-argument error, not this one — a fixture would pass while
+    /// asserting nothing about this code.
+    ///
+    /// It is kept because the thing that makes it unreachable is one
+    /// unrelated edit away. The day someone gives `capabilities:` a default
+    /// — even `[]`, even "for convenience" — omission becomes legal, the
+    /// macro starts receiving calls with no declaration, and the forced
+    /// explicit declaration that is the macro's second-most-valuable property
+    /// silently stops being forced. This diagnostic is what refuses that
+    /// call, and it costs three lines to keep. Deleting it as dead code is
+    /// the mistake this note exists to prevent.
     static let missingCapabilities = GuardedDiagnostic("TLKM107", .error,
         "@Guarded requires an explicit 'capabilities:' argument — the developer, not the macro, "
         + "owns the capability declaration")

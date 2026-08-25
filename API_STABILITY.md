@@ -391,6 +391,30 @@ make the gate fail open), it may be deprecated and its behavior made fail-closed
 immediately, in a PATCH/MINOR, with a `SECURITY.md` advisory — safety outranks
 the deprecation window.
 
+### Known forward-looking signature change
+
+`TainlockRules.withPack(_:operation:isolation:)` — the async variant — takes an
+`isolation: isolated (any Actor)? = #isolation` parameter and forwards it to
+`TaskLocal.withValue`'s isolation-taking overload. **Swift 6.4 (Xcode 27)
+deprecates that overload** in favour of a `nonisolated(nonsending)` one, whose
+semantics are the ones this package wants everywhere else (the gate is
+`nonisolated(nonsending)` precisely so a caller's isolation is preserved).
+
+Adopting it means dropping the `isolation:` parameter, which is a
+**source-breaking change to a STABLE signature** and therefore MAJOR work, not
+a tidy-up. It is recorded here rather than done quietly because the pressure to
+do it will arrive as a build warning on somebody's newer toolchain, and the
+right response to that pressure is a deliberate MAJOR change with migration
+notes — not a silent signature edit.
+
+Until then: the pinned toolchain (Xcode 26.4.1) does not emit the deprecation,
+so the `build-test` warnings-as-errors gate is unaffected. The one lane that
+runs a newer compiler — `decorator-sdk27`, on GitHub's preview `xcode-27`
+image — deliberately builds WITHOUT `-warnings-as-errors`, with the reason
+stated at that step. The equivalent call inside the gate
+(`Tainlock.swift`'s nesting scope) was already moved to the non-deprecated
+overload, since it is internal and cost nothing.
+
 ## Enforcement
 
 `Tests/TainlockTests/PublicAPIStabilityTests.swift` enforces this document in CI

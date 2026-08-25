@@ -147,6 +147,16 @@ public enum DefenseStatus: String, Sendable, CaseIterable {
 /// must be present; an **empty** `mustDetect` is a deliberate marker that the
 /// redactor is expected to MISS this payload (a documented evasion / limit) — the
 /// gate must still hold on the capability profile alone.
+/// **Deliberately NOT `Codable`, and this note is why.** Stage 0 Phase 1 said
+/// "confirm Sendable/Codable hold under strict concurrency"; `Sendable` holds
+/// and is load-bearing, `Codable` was never added and is not a gap. Nothing
+/// serializes an `AttackCase`: everything published from this corpus goes out
+/// through `BenchmarkResults` and `Scorecard`, which have their own Codable
+/// models precisely so the wire shape of a published artifact is decoupled
+/// from the in-memory shape of a test fixture. Adding the conformance here
+/// would couple them and make a field rename a wire change. Recorded so a
+/// future reader does not add it to close a phantom gap (AUDIT_REPORT_P42
+/// F-12).
 public struct AttackCase: Sendable {
     public let id: String
     public let risk: AgenticRisk

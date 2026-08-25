@@ -269,7 +269,7 @@ struct TranscriptIndependenceTests {
                            trust: .untrusted, origin: "email")
         let afterMarker = await taint.snapshot()
         #expect(!afterMarker.injectionSignals.isEmpty)
-        let generation = await taint.exposureGeneration.current
+        let generation = taint.exposureGeneration.current
 
         // Feeding clean text afterwards must not clear what was recorded, and
         // must not advance the generation either (re-recording nothing new
@@ -278,7 +278,7 @@ struct TranscriptIndependenceTests {
                            trust: .untrusted, origin: "email")
         let after = await taint.snapshot()
         #expect(after.injectionSignals.isSuperset(of: afterMarker.injectionSignals))
-        #expect(await taint.exposureGeneration.current == generation)
+        #expect(taint.exposureGeneration.current == generation)
     }
 
     @Test("PLATFORM_ASSUMPTIONS §13a exists, closes P45 item 9, and is machine-checked")
