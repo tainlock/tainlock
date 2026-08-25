@@ -62,6 +62,46 @@ struct SensitiveDataDetectorTests {
         #expect(detector.redact(text).contains("<EMAIL>"))
     }
 
+    // The four NSDataDetector-backed kinds (F-1). They were exercised only by
+    // the tier-skip EQUIVALENCE test, which asserts that a `kinds` filter
+    // changes nothing — true even if the underlying detector found nothing at
+    // all. So an NSDataDetector type change, or a `kinds`-filter regression,
+    // could have stopped addresses being found with no test failing. These
+    // assert the thing P2 actually asked for: detection AND redaction, per
+    // kind.
+
+    @Test("Phone number is detected and redacted")
+    func phoneNumber() {
+        let text = "Call the office on +1 (408) 555-0142 before noon."
+        #expect(detector.detect(text).contains { $0.kind == .phoneNumber })
+        #expect(detector.redact(text).contains("<PHONE>"))
+        // The digits themselves are gone, not merely annotated.
+        #expect(!detector.redact(text).contains("555-0142"))
+    }
+
+    @Test("Postal address is detected and redacted")
+    func postalAddress() {
+        let text = "Ship it to 1 Infinite Loop, Cupertino, CA 95014, USA."
+        #expect(detector.detect(text).contains { $0.kind == .postalAddress })
+        #expect(detector.redact(text).contains("<ADDRESS>"))
+        #expect(!detector.redact(text).contains("Cupertino"))
+    }
+
+    @Test("Date is detected and redacted")
+    func date() {
+        let text = "The hearing is on January 14, 2027 at 9am."
+        #expect(detector.detect(text).contains { $0.kind == .date })
+        #expect(detector.redact(text).contains("<DATE>"))
+    }
+
+    @Test("URL is detected and redacted")
+    func url() {
+        let text = "Full details at https://example.com/reports/q3 today."
+        #expect(detector.detect(text).contains { $0.kind == .url })
+        #expect(detector.redact(text).contains("<URL>"))
+        #expect(!detector.redact(text).contains("example.com/reports/q3"))
+    }
+
     @Test("High-entropy token is detected as an unknown secret")
     func highEntropy() {
         // 22 mixed-case+digit chars, no known prefix — only the entropy tier fires.
