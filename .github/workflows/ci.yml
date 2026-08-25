@@ -1269,6 +1269,20 @@ jobs:
       - name: Every conditional-compilation site is compiled by a named lane
         run: python3 Scripts/check-conditional-coverage.py
 
+      # F-16's regression guard. Five documents named TLK001/002 as the
+      # backstop for a failure those rules structurally cannot see, while the
+      # ledger's own detail said "None of these see a transport that was
+      # simply never declared". A citation that reads as coverage but is not
+      # is the class; this decides the two halves a script honestly can —
+      # every cited code is real and exercised, and no summary promises what
+      # its own detail denies. The script header says why the general form
+      # was not attempted and what therefore stays a human obligation.
+      - name: Citation guard self-test (a flattened summary must fail)
+        run: python3 Scripts/check-assurance-citations.py --self-test
+
+      - name: Every TLK citation is real, tested, and not flattened
+        run: python3 Scripts/check-assurance-citations.py
+
   # DCO (CONTRIBUTING.md): every PR commit carries a Signed-off-by trailer.
   # An inline `git log` trailer check on purpose — a third-party DCO action
   # would be a new pinned dependency for a one-line git query. PR-only:
