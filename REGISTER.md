@@ -162,7 +162,7 @@ Tainlock cannot verify them, only fail closed around them.
 | A14 | An encoded payload arrives as contiguous runs the peeler can decode | the gate reads no payload; the allowlist refuses on destination |
 | A15 | The scan input budget is larger than the content a host legitimately ingests | oversized input escalates like a detected injection signal; the tail is dropped, not passed |
 | B10 | A custom `DurableAuditing` store reports degradation honestly | `SecureAuditLog` implements it; a dishonest store still cannot fake a successful commit |
-| B11 | Every model handoff is routed through `guardHandoff` (the shipping SDK has no hook to intercept one that is not) | TLK001/002 best-effort; `requiresOnDeviceOnly` preemption at session creation |
+| B11 | Every model handoff is routed through `guardHandoff` (the shipping SDK has no hook to intercept one that is not) | **none detects a bypassed transport** (ASSUMPTIONS B11/B14); `requiresOnDeviceOnly` preemption at session creation. TLK001/002 backstop undeclared capabilities — a different failure |
 
 Full text, with degradation-if-wrong for each, in
 [`ASSUMPTIONS.md`](ASSUMPTIONS.md).

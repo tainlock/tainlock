@@ -102,7 +102,7 @@ compromised."; `CLAUDE.md` principle 1.
 | B8 | The `PolicyDocument` store is protected by the host | OPEN | fail-closed loading; frozen wire values |
 | B9 | Diagnostic sinks are observability, not evidence | DETECTION | `SecureAuditLog` is the evidence surface |
 | B10 | A custom `DurableAuditing` store reports degradation honestly | OPEN | `SecureAuditLog` implements it; a dishonest store still cannot fake a successful commit |
-| B11 | Every model handoff is routed through `guardHandoff` | OPEN | TLK001/002 (best-effort); `requiresOnDeviceOnly` preemption at session creation |
+| B11 | Every model handoff is routed through `guardHandoff` | OPEN | **none detects a bypassed transport**; `requiresOnDeviceOnly` preemption at session creation. TLK001/002 backstop undeclared capabilities — a different failure |
 | B12 | A host that mints consent grants surfaces revocation in its own UI | OPEN | `ConsentGrantRegistry.revokeAll()` exists; grants die with the process (no persistence), and every TTL/use cap bounds the damage of a grant the user forgot |
 | B13 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
 | B14 | The host routes its model through the `TainlockGuardedModel` decorator | OPEN | none beyond docs; a bare-model session has no boundary (B11's instance at the executor seam), and no "bare model used" heuristic is proposed |

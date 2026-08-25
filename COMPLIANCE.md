@@ -181,8 +181,9 @@ discovered deficiencies.
 interception: the shipping FoundationModels SDK exposes no server-model,
 escalation, or handoff API (verified against the iOS 26.5 swiftinterface —
 PLATFORM_ASSUMPTIONS.md §10), so the gate governs the HOST'S own transport
-call, and a transport that bypasses `guardHandoff` is invisible to it
-(Assurance TLK001/002 are the best-effort backstop). If a future OS
+call, and a transport that bypasses `guardHandoff` is invisible to it, with
+**no Assurance check that detects it** (ASSUMPTIONS B11/B14) — TLK001/002
+backstop undeclared capabilities, which is a different failure. If a future OS
 escalates a session internally without a hook, Tainlock can only PREEMPT
 (`requiresOnDeviceOnly` keeps policy-unacceptable sessions on-device at
 creation), never gate. Tainlock cannot see inside Private Cloud Compute or
