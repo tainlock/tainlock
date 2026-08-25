@@ -858,6 +858,113 @@ match: return 4096
 
 ---
 
+## 13a. `TranscriptErrorHandlingPolicy` and `ContextOptions` (iOS/macOS 27)
+
+**Confidence: DOCUMENTED (interface-verified against SDK 27.0).** This entry
+exists because P45 item 9 asked for it and AUDIT_REPORT_P51 F-21 found it had
+never been carried out. The question P45 posed, in its own words: *"whether
+any transcript-error path can silently drop accumulated taint."*
+
+**The answer is no, and the reason is structural rather than incidental.**
+
+### What the SDK actually ships
+
+Both types exist under SDK 27.0, verified in
+`MacOSX27.0.sdk/…/FoundationModels.swiftinterface`:
+
+```swift
+public struct TranscriptErrorHandlingPolicy : Sendable {           // :2754
+  public static let revertTranscript: TranscriptErrorHandlingPolicy
+  public static let preserveTranscript: TranscriptErrorHandlingPolicy
+}
+
+public struct ContextOptions : Sendable, Equatable {               // :3068
+  public var includeSchemaInPrompt: Bool?
+  public var reasoningLevel: ContextOptions.ReasoningLevel?        // light/moderate/deep/custom
+}
+```
+
+`transcriptErrorHandlingPolicy` is a settable property on
+`LanguageModelSession` (`:1889`, `@available(iOS 27.0…)`) and a
+`DynamicProfile` modifier (`:937`). `ContextOptions` is a per-call parameter
+on every `respond`/`streamResponse` overload and a field of
+`LanguageModelExecutorGenerationRequest` (`:1856`, `:1862`).
+
+### Why `.revertTranscript` cannot drop taint
+
+`.revertTranscript` is, by name, the shape the prompt was right to be
+suspicious of: an error path that discards accumulated transcript state. It
+cannot lower taint because **`ModelSessionTaint` is never derived from a
+transcript in the first place.** Verified by reading the type, not inferred:
+
+- It is a session-scoped `actor` holding its own `exposure`, `signals`,
+  `injectionSignals` and `exposureGeneration`. The word `Transcript` appears
+  in that file only in prose naming which adapters call it.
+- Exposure is a **monotonic ratchet with no lowering API at all** — not a
+  guarded one, an absent one. The only sanctioned way to lower a tagged
+  value's trust is the explicit, provenance-logged `declassify`.
+- Both signal sets only ever `formUnion`. Nothing removes a signal.
+
+So a session whose transcript reverts keeps its exposure, both signal sets,
+and its exposure generation. This is the same property P46's whole compaction
+design rests on ("`ModelSessionTaint` already makes carry-forward
+UNCONDITIONAL for a session that keeps its taint object"), which is why the
+answer generalizes rather than being a lucky fact about one error path: any
+transform that edits, trims, summarizes, or reverts the transcript is
+invisible to the ratchet by construction.
+
+**The residual is not new.** A host that builds a NEW `LanguageModelSession`
+from a reverted transcript, with a fresh `ModelSessionTaint`, starts clean —
+because it discarded the taint object, not because it reverted the
+transcript. That is exactly the hole ASSUMPTIONS B17 already names ("a NEW
+session rebuilt from a compacted transcript needs `stage(inheriting:)` — the
+one hole the ratchet cannot close alone"), and `.revertTranscript` is one
+more way to reach it, not a new finding. No new assumption row is owed.
+
+### `ContextOptions` — no security relevance found
+
+`includeSchemaInPrompt` decides whether a generation schema is rendered into
+the prompt, and `reasoningLevel` is a generation-effort hint. Neither carries
+content, changes provenance, or affects what the session has been exposed to.
+Both ride the egress screen already: `GuardedModelRequestContext` renders the
+request's transcript and tool-definition texts, and a schema included in the
+prompt is model-visible text that leaves with the request, screened like any
+other. `reasoningLevel`'s `.custom(String)` case is host-authored
+configuration — the same standing as `GenerationOptions` and request
+`metadata`, which THREAT_MODEL.md §"The model slot itself" already places
+outside the boundary as SDK/host configuration rather than session content.
+
+**Degradation if wrong** — if `.revertTranscript` also reset some session
+state Tainlock DOES read, the ratchet would be reading a value that moved
+under it. Nothing in the interface exposes such a reset, and the ratchet reads
+no session state at all: it reads only what a caller `expose`d to it.
+
+**On-device check:** set `session.transcriptErrorHandlingPolicy =
+.revertTranscript`, expose an `.untrusted` value, force a generation error,
+then assert `taint.snapshot().exposure` is still `.untrusted`. Not automated:
+forcing the error path needs a real model.
+
+**Status: P45 item 9 is CLOSED by this entry.** It was an assessment, the
+assessment is done, and the answer is recorded where the next reader meets it
+instead of having to re-derive it — which is the entire point of an
+assumptions ledger, and was F-21's actual complaint.
+
+```sdk-check
+claim: fm-transcript-error-handling-policy-and-context-options
+module: FoundationModels
+platform: ios
+verified-sdk: 27.0
+since-sdk: 27.0
+expect: present
+regex: public struct TranscriptErrorHandlingPolicy
+regex: public static let revertTranscript
+regex: public static let preserveTranscript
+regex: public struct ContextOptions
+regex: public var includeSchemaInPrompt
+```
+
+---
+
 ## 14. App Intents authentication, confirmation, and the (absent) schema risk metadata
 
 **Assumptions** (all verified under SDK 27.0; each is the load-bearing fact

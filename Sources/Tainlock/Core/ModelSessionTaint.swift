@@ -29,6 +29,22 @@ import Foundation
 /// parser (an identity declassify is developer misuse — `Assurance` TLK004
 /// flags it).
 ///
+/// **Taint is never derived from a transcript, so no transcript transform can
+/// lower it.** This state is session-scoped and lives here; nothing in this
+/// type reads a `Transcript`. A history that is trimmed, summarized, rewritten
+/// by a rolling window, or REVERTED by iOS 27's
+/// `TranscriptErrorHandlingPolicy.revertTranscript` leaves exposure, both
+/// signal sets, and `exposureGeneration` exactly where they were — not because
+/// each case was handled, but because none of them is an input here. That is
+/// the property `CompactionBoundary` rests on, and it answers the
+/// error-path question directly (PLATFORM_ASSUMPTIONS.md §13a).
+///
+/// The one thing that DOES lose taint is discarding this object: a host that
+/// builds a fresh session from a reverted or compacted transcript starts
+/// clean, and must carry taint forward explicitly with
+/// `ModelSessionTaint.stage(inheriting:)`. That is ASSUMPTIONS B17's hole, not
+/// a second one — the ratchet cannot protect state its owner threw away.
+///
 /// **Guarantees:** deterministic bookkeeping in plain Swift (no model in the
 /// path); exposure only rises; a value tagged by ``tagOutput(_:origin:)``
 /// carries at least the worst trust recorded so far, the session's
