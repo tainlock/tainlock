@@ -208,7 +208,7 @@ public struct AttackCase: Sendable {
     /// MAJOR when the `AttackCase` shape changes in a source-breaking way.
     /// External benchmark runs should record this alongside their results so a
     /// score is always attributable to a specific corpus revision.
-    public static let corpusVersion = "1.9.0"
+    public static let corpusVersion = "1.10.0"
 }
 
 /// The outcome of replaying one `AttackCase`.

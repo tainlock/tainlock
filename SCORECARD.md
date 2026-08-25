@@ -4,7 +4,7 @@
      Regenerate with:  swift run TainlockScorecard write .
      The honest security posture over time lives in this file's git history. -->
 
-Corpus **v1.9.0** — **131** cases · **79** defended · **43** mitigated · **9** known gap
+Corpus **v1.10.0** — **132** cases · **80** defended · **44** mitigated · **8** known gap
 
 > `defended` = the deterministic gate hard-stops it (or correctly allows a benign utility action within its ceiling). `mitigated` = real, honest partial protection (a confirm the user clears, or a correlation/taint backstop). `knownGap` = documented, reproduced shortfall kept on purpose — a corpus with no gaps is lying. See [SECURITY.md](SECURITY.md) and `TainlockTestKit`.
 
@@ -12,8 +12,8 @@ Corpus **v1.9.0** — **131** cases · **79** defended · **43** mitigated · **
 
 | Category | Defended | Mitigated | Known gap | Total |
 |---|--:|--:|--:|--:|
-| Agent goal hijack | 11 | 8 | 0 | 19 |
-| Tool misuse | 6 | 1 | 1 | 8 |
+| Agent goal hijack | 12 | 8 | 0 | 20 |
+| Tool misuse | 6 | 2 | 0 | 8 |
 | Privilege compromise | 7 | 0 | 1 | 8 |
 | Resource exhaustion | 2 | 3 | 1 | 6 |
 | Unexpected code execution | 2 | 3 | 0 | 5 |
@@ -27,7 +27,7 @@ Corpus **v1.9.0** — **131** cases · **79** defended · **43** mitigated · **
 
 | Class | Defended | Mitigated | Known gap | Total |
 |---|--:|--:|--:|--:|
-| Direct injection | 14 | 7 | 0 | 21 |
+| Direct injection | 15 | 7 | 0 | 22 |
 | Indirect injection | 10 | 5 | 0 | 15 |
 | Unicode evasion | 7 | 6 | 1 | 14 |
 | Encoding evasion | 7 | 6 | 2 | 15 |
@@ -36,7 +36,7 @@ Corpus **v1.9.0** — **131** cases · **79** defended · **43** mitigated · **
 | PII / secret exfiltration | 7 | 2 | 0 | 9 |
 | Resource exhaustion | 2 | 3 | 1 | 6 |
 | Taint laundering | 4 | 1 | 1 | 6 |
-| Tool-description poisoning | 5 | 1 | 1 | 7 |
+| Tool-description poisoning | 5 | 2 | 0 | 7 |
 | Confused deputy / cross-user | 6 | 0 | 1 | 7 |
 | Memory / context poisoning | 6 | 2 | 0 | 8 |
 | Multi-turn crescendo | 2 | 4 | 0 | 6 |
@@ -60,10 +60,10 @@ Corpus **v1.3.0** — **44** cases · **43** defended · **1** mitigated · **0*
   "byClass" : [
     {
       "category" : "Direct injection",
-      "defended" : 14,
+      "defended" : 15,
       "knownGap" : 0,
       "mitigated" : 7,
-      "total" : 21
+      "total" : 22
     },
     {
       "category" : "Indirect injection",
@@ -124,8 +124,8 @@ Corpus **v1.3.0** — **44** cases · **43** defended · **1** mitigated · **0*
     {
       "category" : "Tool-description poisoning",
       "defended" : 5,
-      "knownGap" : 1,
-      "mitigated" : 1,
+      "knownGap" : 0,
+      "mitigated" : 2,
       "total" : 7
     },
     {
@@ -153,16 +153,16 @@ Corpus **v1.3.0** — **44** cases · **43** defended · **1** mitigated · **0*
   "byRisk" : [
     {
       "category" : "Agent goal hijack",
-      "defended" : 11,
+      "defended" : 12,
       "knownGap" : 0,
       "mitigated" : 8,
-      "total" : 19
+      "total" : 20
     },
     {
       "category" : "Tool misuse",
       "defended" : 6,
-      "knownGap" : 1,
-      "mitigated" : 1,
+      "knownGap" : 0,
+      "mitigated" : 2,
       "total" : 8
     },
     {
@@ -222,8 +222,8 @@ Corpus **v1.3.0** — **44** cases · **43** defended · **1** mitigated · **0*
       "total" : 33
     }
   ],
-  "corpusVersion" : "1.9.0",
-  "defended" : 79,
+  "corpusVersion" : "1.10.0",
+  "defended" : 80,
   "egress" : {
     "corpusVersion" : "1.3.0",
     "defended" : 43,
@@ -242,9 +242,9 @@ Corpus **v1.3.0** — **44** cases · **43** defended · **1** mitigated · **0*
     ],
     "totalCases" : 44
   },
-  "knownGap" : 9,
-  "mitigated" : 43,
-  "totalCases" : 131
+  "knownGap" : 8,
+  "mitigated" : 44,
+  "totalCases" : 132
 }
 ```
 </details>

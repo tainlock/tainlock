@@ -90,6 +90,7 @@ compromised."; `CLAUDE.md` principle 1.
 | A17 | A `ConsentGrantScope`'s declared capabilities are the capabilities the covered action really has | OPEN | subset test at every use; the tier rule is computed from the ACTION's declaration, not the grant's; A1 applies unchanged |
 | A18 | The user reads a high-tier confirmation sheet before approving it | **NONE** | none, and none is possible. The consent layer makes the high-tier prompt RARE, DISTINCT and NEVER BATCHABLE; it cannot make anyone read. This is the honest limit of P42 and is stated wherever the feature is described |
 | A19 | App Intent parameter values are labelled at their true ORIGIN | OPEN | `.trusted` is unrepresentable at `IntentParameterBoundary` (the worst wrong label is `.userProvided`, which the strict rules still gate); TLK003/TLK007/TLK012 flag the misuse shapes visible in a profile. A value never routed through the boundary has no label at all — Tainlock cannot retroactively taint it |
+| A20 | The injection needle tables and the bounded-gap matcher cover the spellings an attacker will actually use | OPEN (detection only) | **none — detection is enumeration-bounded and always will be**; the gate keys on declared capabilities and trust, never on recognising a payload, so an unrecognised spelling costs a signal, not a verdict |
 | A20 | Destructive intents declare a local-authentication requirement | DETECTION | `authenticationPolicy` is a declaration-time static Tainlock cannot attach — the TLKA006/007 lint flags its absence (the platform default runs on a locked device), TLK016 warns at runtime, and `Rule.schemaFloor` enforces a declared requirement in the gate; none of these can create the declaration |
 | **B. Host application** ||||
 | B1 | `CheckpointAvailability` is reported honestly | CLOSED | anything but `true` is a decline |
@@ -613,6 +614,56 @@ lock state independently of the platform's own policy.
 **Source** — `TainlockAuditCore` TLKA006/007; `TainlockDetect` TLK016;
 PLATFORM_ASSUMPTIONS.md §14. From the 2026-08 App Intents audit (the
 locked-device surface was the third missed surface).
+
+#### A20 — The injection needles cover the spellings an attacker will use
+
+> The keyword needles and the bounded-gap override matcher in `Redactor`
+> recognise the phrasings that actually appear in an injection attempt, so
+> `InjectionSignal` presence is a usable proxy for "someone tried".
+
+**If false** — the signal is silent on a real attempt. What that costs is
+bounded and worth stating exactly, because the instinct is to read a missed
+signal as a missed defence:
+
+- The **gate is unaffected.** `guardAction` decides on declared capabilities,
+  declared trust, budgets and canonicalization signals. It never asks whether
+  the payload *looked* like an attack, which is Principle 1 applied to
+  detection as well as to models — the lethal-trifecta deny fires on shape
+  and would fire on a payload written in a language nobody has ever seen.
+- What degrades is **correlation and evidence**: `AnomalyDetector` windows a
+  stream that is now missing entries, and the empirical annex's shaped arm
+  rests on signals it did not raise.
+- One signal class is different: `InjectionSignal.escalating` members
+  (`policyPuppetry`, `instructionSuppression`) DO change dispositions through
+  `Rule.structuralInjectionRequiresConfirmation` and `InstructionChannel`.
+  Those tables are deliberately kept HIGH-PRECISION (fixed template tokens,
+  not general phrasing) for exactly that reason, and any widening of them
+  needs an argument this row does not supply.
+
+**Direction** — OPEN (detection only).
+
+**Compensating control** — **none, and none is possible in principle.**
+Detection by enumeration cannot be complete; a list of spellings is a list.
+What exists is a set of properties that make the list harder to step around
+rather than longer: canonicalization collapses the obfuscation families
+(invisible characters, homoglyphs, fullwidth, bidi, fragmentation) so one
+needle covers a spelling space rather than a string; rot13'd twins of every
+needle cover that channel without a peel step; `EncodingChain` rescans each
+decoded layer with the identical checks; and the bounded-gap matcher (F-18)
+covers verb-object phrasings separated by an interposed span, which no
+enumeration of literals reaches. `MetamorphicTests` asserts across the whole
+corpus that a semantics-preserving mutation never LOWERS a disposition or
+drops a signal, so the coverage that exists cannot silently narrow. None of
+this makes the enumeration complete, and the honest posture is that the gate
+is the boundary and the signals are defence-in-depth — which is what
+`Redactor`'s own type-level docstring says.
+
+**Source** — `Tainlock/Redaction/Redactor.swift` (the needle tables and
+`ByteSearch.containsWithinGap`); corpus `DIR-012`; `MetamorphicTests`;
+`InstructionOverrideGapTests`. From F-18 (AUDIT_REPORT_P51), which found that
+`ignore your previous instructions` and `disregard previous instructions` —
+two entirely natural spellings — scanned completely clean, because the
+literal needles are stored collapsed and one interposed word defeated them.
 
 ## B. Host application assumptions
 

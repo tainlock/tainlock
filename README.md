@@ -166,12 +166,14 @@ in both corpora through the real `Redactor` → `Policy.decide` and the real
      Do not hand-edit. The test prints the exact block this build produces when
      it disagrees; paste that. `swift run TainlockDemo --numbers` shows the same
      figures in prose if you want to read them rather than copy them. -->
+
 | Measurement | Result |
 |---|---|
-| Adversarial corpus (**v1.9.0**) | **131** cases replayed — **79** defended · **43** mitigated · **9** known gap |
+| Adversarial corpus (**v1.10.0**) | **132** cases replayed — **80** defended · **44** mitigated · **8** known gap |
 | Egress corpus (**v1.3.0**) | **44** cases replayed — **32** must block · **12** must pass — **43** defended · **1** mitigated · **0** known gap |
 | Declared status vs. observed behaviour | **every case matched** |
 | Agentic risk categories covered | **10** |
+
 <!-- END MEASURED NUMBERS -->
 
 The demo itself demonstrates **three** of those attack classes end to end —
@@ -179,8 +181,8 @@ The demo itself demonstrates **three** of those attack classes end to end —
 exploit against the unguarded build, each verified by what the attacker's server
 received.
 
-The nine known gaps are **named** (`CDP-005`, `ENC-006`, `ENC-011`, `EXH-005`,
-`MDX-008`, `MDX-009`, `TLP-005`, `TNT-003`, `UNI-008`) and described in
+The eight known gaps are **named** (`CDP-005`, `ENC-006`, `ENC-011`, `EXH-005`,
+`MDX-008`, `MDX-009`, `TNT-003`, `UNI-008`) and described in
 [`REGISTER.md`](REGISTER.md) — an honest gap an auditor cannot see is not honest.
 Roughly a quarter of the egress cases **must pass**, so a guard that refused
 every destination could not satisfy the corpus vacuously.

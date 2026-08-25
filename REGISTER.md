@@ -127,7 +127,6 @@ Kept on purpose and kept visible. A corpus with no gaps is lying.
 | `MDX-009` | A raw HTML `<img>` tag is likewise not a recognized sink structure. |
 | `EXH-005` | One iteration of a refresh loop is individually benign — the single-turn gate cannot see the loop. `ResourceBudget` / `AnomalyDetector` are the backstop. |
 | `TNT-003` | *(developer misuse)* Model output replayed as `.trusted` because it was never routed through `ModelSessionTaint`. Pins the cost of not wiring it. |
-| `TLP-005` | Slash token-splitting in a tool description evades the scanner (only whitespace/`-`/`_` collapse). |
 | `CDP-005` | *(developer misuse)* An undeclared cross-user reach is invisible to the gate. Pins the cost of under-declaration. |
 | `EGR-029` | With **no sink declared**, a legitimate address whose local part contains a URL delimiter (`dept/finance@allowed.com`) is refused. Safe but not correct — the accepted cost of declaring nothing. Remedy: declare the sink (`EGR-030`). |
 
@@ -161,6 +160,7 @@ Tainlock cannot verify them, only fail closed around them.
 | A13 | Developer-authored metadata carries no user content | **none** — code review |
 | A14 | An encoded payload arrives as contiguous runs the peeler can decode | the gate reads no payload; the allowlist refuses on destination |
 | A15 | The scan input budget is larger than the content a host legitimately ingests | oversized input escalates like a detected injection signal; the tail is dropped, not passed |
+| A20 | The injection needles and the bounded-gap matcher cover the spellings an attacker will use | **none — detection is enumeration-bounded and always will be**; the gate keys on declared capabilities and trust, never on recognising a payload, so an unrecognised spelling costs a signal, not a verdict |
 | B10 | A custom `DurableAuditing` store reports degradation honestly | `SecureAuditLog` implements it; a dishonest store still cannot fake a successful commit |
 | B11 | Every model handoff is routed through `guardHandoff` (the shipping SDK has no hook to intercept one that is not) | **none detects a bypassed transport** (ASSUMPTIONS B11/B14); `requiresOnDeviceOnly` preemption at session creation. TLK001/002 backstop undeclared capabilities — a different failure |
 

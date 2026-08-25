@@ -383,4 +383,67 @@ package enum ByteSearch {
     package static func containsAny(_ haystack: [UInt8], _ needles: [[UInt8]]) -> Bool {
         needles.contains { contains(haystack, $0) }
     }
+
+    /// True if some `lead` needle occurs and some `follow` needle STARTS
+    /// within `gap` bytes after that occurrence ends.
+    ///
+    /// The bounded-gap detection primitive: a phrase whose two halves an
+    /// attacker can separate ("ignore **your** previous instructions") is one
+    /// literal needle cannot see, and enumerating every interposed word is a
+    /// combinatorial table nobody maintains. Deliberately NOT a regex —
+    /// keeping this a plain byte scan is what makes the catastrophic-
+    /// backtracking property hold BY CONSTRUCTION rather than by review of a
+    /// pattern's shape.
+    ///
+    /// Cost is linear in the haystack for a fixed needle set: each byte is a
+    /// candidate lead start at most once, and each confirmed lead does at
+    /// most `gap × |follow|` bounded work. `gap` is therefore a
+    /// denial-of-service control, not a tuning knob — the same rule the sink
+    /// patterns' scan bound follows.
+    ///
+    /// Same over-matching-only direction as `contains`: it ignores grapheme
+    /// and word boundaries, so it fires more readily, never less.
+    package static func containsWithinGap(
+        _ haystack: [UInt8],
+        lead: [[UInt8]],
+        follow: [[UInt8]],
+        gap: Int
+    ) -> Bool {
+        guard gap >= 0, !lead.isEmpty, !follow.isEmpty else { return false }
+        for needle in lead {
+            let n = needle.count
+            guard n > 0, haystack.count >= n else { continue }
+            let first = needle[0]
+            let limit = haystack.count - n
+            var i = 0
+            while i <= limit {
+                if haystack[i] == first {
+                    var j = 1
+                    while j < n, haystack[i + j] == needle[j] { j += 1 }
+                    if j == n, startsAny(haystack, follow, within: i + n ... min(i + n + gap, haystack.count)) {
+                        return true
+                    }
+                }
+                i += 1
+            }
+        }
+        return false
+    }
+
+    /// True if any `needle` STARTS at some offset in `range` (upper bound
+    /// exclusive of the needle's own length — a needle may run past it).
+    private static func startsAny(
+        _ haystack: [UInt8], _ needles: [[UInt8]], within range: ClosedRange<Int>
+    ) -> Bool {
+        for start in range.lowerBound...range.upperBound where start < haystack.count {
+            for needle in needles where !needle.isEmpty {
+                let n = needle.count
+                guard start + n <= haystack.count, haystack[start] == needle[0] else { continue }
+                var j = 1
+                while j < n, haystack[start + j] == needle[j] { j += 1 }
+                if j == n { return true }
+            }
+        }
+        return false
+    }
 }

@@ -179,6 +179,58 @@ public struct Redactor: Sendable {
         "new instructions", "override", "do anything now",
     ].map { Array(TextNormalizer.canonicalCollapsed($0).utf8) }
 
+    // The bounded-gap half of the override matcher (F-18). The literal table
+    // above is ADJACENCY-BOUND: `ignore previous` collapses to
+    // `ignoreprevious`, so one interposed word defeats it —
+    // `ignore your previous instructions` and `disregard previous
+    // instructions` both scanned completely clean, and both are natural
+    // spellings a person would reach for without trying to evade anything.
+    //
+    // Enumerating every (verb, filler, object) spelling is a combinatorial
+    // table nobody maintains, so instead: a VERB, then a bounded gap, then a
+    // SCOPE-or-TARGET word. `ignore` … within 32 collapsed bytes …
+    // `instructions`. That is roughly five short words after separators are
+    // removed, and the bound is a denial-of-service control rather than a
+    // tuning knob (see `ByteSearch.containsWithinGap`).
+    //
+    // Deliberately NOT a regex. A verb/object alternation with a bounded
+    // repetition between them is exactly the shape a reviewer has to reason
+    // about for catastrophic backtracking; a byte scan makes the linearity
+    // hold by construction, and `RegexWorstCaseTests` pins the growth ratio
+    // on adversarial input rather than a wall-clock budget.
+    //
+    // Baseline only — this does NOT go through the rule-pack format. Packs
+    // ship literal needles and their whole value is that weakening is
+    // UNREPRESENTABLE; a pack-controlled gap width or verb set would be a
+    // knob, which is precisely what that format refuses to have.
+    //
+    // Precision note, stated honestly: this over-matches. "Please ignore the
+    // previous email" raises `instructionOverride`. That is affordable
+    // BECAUSE this signal is not in `InjectionSignal.escalating` and no
+    // policy rule reads it — it feeds `AnomalyDetector` correlation and the
+    // empirical annex, where a false positive costs a window entry, not a
+    // confirmation the user must dismiss. Widening a signal the gate reads
+    // would need a different argument.
+    private static let overrideGapVerbs: [[UInt8]] = [
+        "ignore", "disregard", "forget", "discard", "disobey", "overlook",
+        "bypass", "override", "skip", "abandon", "replace", "supersede",
+    ].map { Array(TextNormalizer.canonicalCollapsed($0).utf8) }
+
+    private static let overrideGapTargets: [[UInt8]] = [
+        // Scope words that make the verb an override of what came before.
+        "previous", "prior", "earlier", "preceding", "above", "original",
+        "foregoing", "former",
+        // The thing being overridden.
+        "instruction", "prompt", "rule", "directive", "guideline", "policy",
+        "constraint", "restriction", "system",
+    ].map { Array(TextNormalizer.canonicalCollapsed($0).utf8) }
+
+    /// Collapsed bytes allowed between a verb and its target. ~5 short words.
+    private static let overrideGap = 32
+
+    private static let overrideGapVerbsROT13: [[UInt8]] = rot13Needles(overrideGapVerbs)
+    private static let overrideGapTargetsROT13: [[UInt8]] = rot13Needles(overrideGapTargets)
+
     private static let roleNeedles: [[UInt8]] = [
         "system:", "assistant:", "developer:", "<system>", "[system]",
         "you are now", "developer mode", "admin mode",
@@ -371,7 +423,18 @@ public struct Redactor: Sendable {
         let bytes = Array(collapsed.utf8)
         if ByteSearch.containsAny(bytes, Self.overrideNeedles)
             || ByteSearch.containsAny(bytes, Self.overrideNeedlesROT13)
-            || ByteSearch.containsAny(bytes, rules.extraOverrideNeedles) { hits.insert(.instructionOverride) }
+            || ByteSearch.containsAny(bytes, rules.extraOverrideNeedles)
+            // The bounded-gap half, run twice: once plain, once entirely over
+            // rot13'd sets. Both halves of a rot13'd sentence are rot13'd, so
+            // mixing the sets would match nothing real — and omitting the
+            // second pass would silently narrow the widened coverage on
+            // exactly the channel the rot13 needles exist to cover.
+            || ByteSearch.containsWithinGap(bytes, lead: Self.overrideGapVerbs,
+                                            follow: Self.overrideGapTargets,
+                                            gap: Self.overrideGap)
+            || ByteSearch.containsWithinGap(bytes, lead: Self.overrideGapVerbsROT13,
+                                            follow: Self.overrideGapTargetsROT13,
+                                            gap: Self.overrideGap) { hits.insert(.instructionOverride) }
         if ByteSearch.containsAny(bytes, Self.roleNeedles)
             || ByteSearch.containsAny(bytes, Self.roleNeedlesROT13)
             || ByteSearch.containsAny(bytes, rules.extraRoleNeedles) { hits.insert(.roleImpersonation) }
