@@ -387,6 +387,23 @@ final class AuditChainStore {
         forcedFailures = count > 0 ? (count, errnoValue) : nil
     }
 
+    // TEST SEAM — set only via `rejectAppendsForTesting`. The OTHER arm of
+    // `AppendFailure`, and the harder one to produce: `.entryRejected` is
+    // unreachable on the reserve-flush path by construction (matching payload
+    // caps, enforced contiguity, a deterministic encoder). The recovery
+    // branch that handles it is defense-in-depth against exactly that
+    // argument being wrong, so it needs a way to be exercised that does not
+    // depend on the argument being wrong first.
+    private var forcedRejections = 0
+
+    /// TEST SEAM — internal on purpose (reachable only via `@testable`).
+    /// Forces the next `count` appends to fail as `entryRejected`, the
+    /// entry-specific arm, so the reserve flush's handling of it is provable
+    /// rather than argued.
+    func rejectAppendsForTesting(count: Int) {
+        forcedRejections = max(0, count)
+    }
+
     /// What recovery (or fresh creation) produced; the owning log takes this
     /// exactly once at construction.
     private var loaded: LoadResult
@@ -466,6 +483,11 @@ final class AuditChainStore {
             throw AppendFailure.storeUnavailable(
                 .io("simulated primary store failure: errno \(forced.errnoValue)"),
                 errnoValue: forced.errnoValue)
+        }
+        if forcedRejections > 0 {
+            forcedRejections -= 1
+            throw AppendFailure.entryRejected(
+                .io("simulated entry-specific rejection of sequence \(entry.sequence)"))
         }
         guard let current = segments.last else {
             throw AppendFailure.storeUnavailable(

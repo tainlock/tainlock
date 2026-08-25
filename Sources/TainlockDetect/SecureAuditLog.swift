@@ -162,6 +162,13 @@ public actor SecureAuditLog {
         /// Entries that could not be committed even to the reserve (each was
         /// a Tier-3 refusal).
         var unreservedCount: Int
+        /// Set when a reserve flush was STOPPED because the primary rejected
+        /// a pending entry on its own terms (see `attemptPrimaryRecovery`).
+        /// Detail only — the flush retries on every later probe, so this is
+        /// never a latch; it exists so a wedge that should be unreachable
+        /// names itself in the Tier-3 error instead of being inferred from a
+        /// reserve that mysteriously stops draining.
+        var flushBlockedBy: String?
         var resumedAfterRelaunch: Bool
     }
     private var anchorSink: (@Sendable (ChainedEntry) async -> Void)?
@@ -314,6 +321,7 @@ public actor SecureAuditLog {
                             + "degraded to the emergency reserve",
                         reservedCount: adopted.count,
                         unreservedCount: 0,
+                        flushBlockedBy: nil,
                         resumedAfterRelaunch: true)
                 }
                 for notice in reserve.quarantineNotices {
@@ -668,6 +676,7 @@ public actor SecureAuditLog {
             triggerDetail: Self.describe(trigger),
             reservedCount: 0,
             unreservedCount: 0,
+            flushBlockedBy: nil,
             resumedAfterRelaunch: false)
         // Active from here even if the reserve write below fails: subsequent
         // appends must keep probing the primary instead of re-entering this
@@ -756,35 +765,51 @@ public actor SecureAuditLog {
     private func attemptPrimaryRecovery() {
         guard let store, let reserve, let episode = degradationEpisode else { return }
         while let entry = reserve.pending.first {
-            // Any refusal keeps us degraded until the next probe. An
-            // entry-specific rejection is unreachable here by construction —
-            // the reserve enforces the primary's own payload cap and the
-            // adoption path enforces contiguity, and the encoder is
-            // deterministic — so a pending entry the primary refuses can only
-            // mean the store itself is unavailable.
+            // ANY refusal — store-level or entry-level — stops the flush and
+            // leaves the episode active. Nothing pending is ever discarded.
             //
-            // The discrimination the non-degraded path preserves is preserved
-            // here too, rather than relying on that argument. `try?` collapsed
-            // both failures into "stay degraded and return", and if a pending
-            // entry were EVER `.entryRejected` the episode would never close,
-            // `adoptPending` would re-adopt the same entry at the next launch,
-            // and the wedge would survive relaunch until the reserve filled and
-            // every trifecta action was denied permanently. Dropping the one
-            // entry the primary will never accept keeps the flush moving; the
-            // loss is announced by the episode record either way. Sibling
-            // reasoning to `AuditChainStore`'s own defense-in-depth guards,
-            // which likewise refuse to rest on an unreachability argument.
+            // An entry-specific rejection is unreachable here by construction
+            // (the reserve enforces the primary's own payload cap, the
+            // adoption path enforces contiguity, and the encoder is
+            // deterministic), so this branch is defense-in-depth — and it is
+            // written to be SAFE when the construction argument fails, not
+            // merely to keep moving. An earlier version dropped the rejected
+            // entry and continued, on the reasoning that one unacceptable
+            // entry should not wedge the episode. Mechanically there is no
+            // such thing as ONE entry here: `AuditChainStore.append` refuses
+            // unless `entry.sequence == nextSequence`, and `nextSequence`
+            // advances only on a SUCCESSFUL append — so dropping k leaves the
+            // store still expecting k, entry k+1 fails the same guard, and
+            // the loop drains the entire reserve into nothing. The episode-end
+            // record was then sequence-rejected too, its `try?` swallowed the
+            // failure, `degradationEpisode` was never cleared, and every later
+            // `append` returned SUCCESS to the caller while writing nothing
+            // durable, for the life of the process. Silent unbounded evidence
+            // loss, in the one subsystem whose whole purpose is that evidence
+            // is not silently lost.
+            //
+            // Staying degraded is the strictly better failure. The entries
+            // survive; the reserve keeps filling; and the ladder ends where it
+            // was designed to end — at the Tier-3 `durabilityExhausted`
+            // denial, which is loud, specific, and fail-closed. Renumbering
+            // the pending entries to the store's actual `nextSequence` was the
+            // alternative and is rejected: reserve entries are already chained,
+            // so renumbering rewrites evidence bytes to make them acceptable,
+            // which is the one thing an audit chain must never do to itself.
             let effect: AuditChainStore.AppendEffect
             do {
                 effect = try store.append(entry)
             } catch let failure as AuditChainStore.AppendFailure where failure.isEntryRejected {
-                reserve.markOldestFlushed()
-                continue
+                degradationEpisode?.flushBlockedBy =
+                    "the primary rejected reserve entry #\(entry.sequence) on its own terms; "
+                    + "the flush stopped there and nothing pending was discarded"
+                return
             } catch {
                 return
             }
             applyStoreEffect(effect)
             reserve.markOldestFlushed()
+            degradationEpisode?.flushBlockedBy = nil
         }
         // Every reserved entry is on the primary. Close the episode — its
         // record must ALSO reach the primary before the episode is over, so
@@ -809,11 +834,14 @@ public actor SecureAuditLog {
     /// this string is what reaches the developer inside
     /// `TainlockError.auditUnavailable`.
     private func durabilityExhausted(_ failure: EmergencyAuditReserve.Failure) -> AuditStoreError {
-        let outage: String
+        var outage: String
         if let episode = degradationEpisode {
             outage = "the primary audit store has been unwritable since "
                 + "\(episode.startedAt.formatted(.iso8601)) "
                 + "(\(episode.triggerDetail); classified \(episode.failureClass.rawValue))"
+            if let blocked = episode.flushBlockedBy {
+                outage += ". The last recovery probe stopped mid-flush: \(blocked)"
+            }
         } else {
             outage = "the primary audit store is unwritable"
         }
@@ -997,6 +1025,17 @@ public actor SecureAuditLog {
     /// ladder is provable without a real disk-full/locked-file outage.
     func failPrimaryAppendsForTesting(count: Int, errnoValue: Int32) {
         store?.failAppendsForTesting(count: count, errnoValue: errnoValue)
+    }
+
+    /// TEST SEAM — internal on purpose (reachable only via `@testable`).
+    /// Forces the primary store's next appends to fail as `entryRejected`
+    /// rather than as an outage, so `attemptPrimaryRecovery`'s handling of
+    /// the entry-specific arm is provable. That branch is defense-in-depth
+    /// against a construction argument (see its comment); a branch nobody
+    /// has watched run is a claim, and this one was WRONG for as long as
+    /// nobody could run it.
+    func rejectPrimaryAppendsForTesting(count: Int) {
+        store?.rejectAppendsForTesting(count: count)
     }
 
     /// TEST SEAM — hands an already-linked entry DIRECTLY to the primary

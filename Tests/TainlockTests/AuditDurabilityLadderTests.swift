@@ -324,6 +324,116 @@ struct DurabilityLadderRecoveryTests {
         #expect(await reopened.verify() == .valid(entries: 6))
     }
 
+    @Test("A rejected entry mid-flush STOPS the flush: nothing pending is discarded and the episode stays degraded (F-15)")
+    func rejectedEntryStopsTheFlushWithoutDiscarding() async throws {
+        let dir = freshDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let events = EventBox()
+        do {
+        let log = try SecureAuditLog(persistingTo: dir)
+        await log.configure(onDurabilityEvent: { events.record($0) })
+        try await log.append(sampleAuditEntry("healthy"))
+
+        // Three commits into the reserve. The outage budget covers the first
+        // commit and the two recovery probes that follow it, so the reserve
+        // holds the episode-start record plus three entries.
+        await log.failPrimaryAppendsForTesting(count: 3, errnoValue: EPERM)
+        for name in ["reserved-1", "reserved-2", "reserved-3"] {
+            try await log.append(sampleAuditEntry(name))
+        }
+        guard case .degraded(let beforeFlush) = await log.durabilityStatus() else {
+            Issue.record("expected a degraded status with a populated reserve")
+            return
+        }
+        #expect(beforeFlush.reservedEntries == 4)   // start record + three entries
+
+        // The primary is writable again but rejects the FIRST pending entry
+        // on its own terms — the branch the flush loop exists for, and the
+        // one no test could reach before `rejectAppendsForTesting`.
+        await log.rejectPrimaryAppendsForTesting(count: 1)
+        try await log.append(sampleAuditEntry("blocked-probe"))
+
+        // THE REGRESSION. The old code dropped the rejected entry and
+        // continued. Because `AuditChainStore.append` refuses unless
+        // `entry.sequence == nextSequence`, and `nextSequence` advances only
+        // on a SUCCESSFUL append, every following pending entry then failed
+        // the same guard and was dropped too: the whole reserve drained into
+        // nothing, the episode never closed, and `append` went on returning
+        // success to the caller while writing nothing durable. So: the
+        // episode must still be open, and the reserve must not have shrunk.
+        guard case .degraded(let afterReject) = await log.durabilityStatus() else {
+            Issue.record("expected to STAY degraded after a mid-flush rejection")
+            return
+        }
+        #expect(afterReject.reservedEntries == beforeFlush.reservedEntries + 1)
+        #expect(afterReject.unreservedEntries == 0)
+        #expect(events.all.map(\.kind) == [.degradationBegan])
+
+        // The rejection was transient, so the next probe drains the WHOLE
+        // reserve in order and closes the episode. Every entry that was
+        // pending when the flush stopped is still here — which is the point
+        // of stopping rather than dropping.
+        try await log.append(sampleAuditEntry("after-recovery"))
+        #expect(await log.durabilityStatus() == .normal)
+        #expect(events.all.map(\.kind) == [.degradationBegan, .degradationEnded])
+
+        let chain = await log.snapshot()
+        #expect(chain.map(\.payload.intentName) == [
+            "healthy",
+            "tainlock.audit.durability-degradation",   // began
+            "reserved-1", "reserved-2", "reserved-3", "blocked-probe",
+            "tainlock.audit.durability-degradation",   // ended
+            "after-recovery",
+        ])
+        #expect(chain.map(\.sequence) == Array(UInt64(0)...7))
+        #expect(await log.verify() == .valid(entries: 8))
+
+        }
+        // And it is all on DISK, not merely in the in-memory chain: the
+        // snapshot above would look identical in the broken build right up
+        // until a relaunch found the entries gone.
+        let reopened = try SecureAuditLog(persistingTo: dir)
+        #expect(reopened.recovery?.recoveredEntries == 8)
+        #expect(await reopened.verify() == .valid(entries: 8))
+    }
+
+    @Test("A flush stopped by a rejection names itself in the Tier-3 reason, rather than a reserve that just stops draining")
+    func blockedFlushIsVisibleInTheTierThreeReason() async throws {
+        let dir = freshDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = try SecureAuditLog(
+            persistingTo: dir, reserve: AuditReservePolicy(maxEntries: 3, maxBytes: 512 << 10))
+        try await log.append(sampleAuditEntry("healthy"))
+        // Slots: the episode-start record plus two entries fills the reserve.
+        await log.failPrimaryAppendsForTesting(count: 2, errnoValue: ENOSPC)
+        try await log.append(sampleAuditEntry("reserved-1"))
+        try await log.append(sampleAuditEntry("reserved-2"))
+
+        // The primary is writable but rejects every pending entry, so the
+        // flush stops on each probe and the reserve can only fill.
+        await log.rejectPrimaryAppendsForTesting(count: 100)
+        do {
+            try await log.append(sampleAuditEntry("overflows"))
+            Issue.record("expected durabilityExhausted once the reserve filled")
+        } catch AuditStoreError.durabilityExhausted(let reason) {
+            // The ladder ends where it was designed to end — loudly, with a
+            // specific cause — instead of reporting success while writing
+            // nothing. The reason names the mid-flush stop, so an operator
+            // is not left inferring it from a reserve that will not drain.
+            #expect(reason.contains("emergency audit reserve exhausted"))
+            #expect(reason.contains("The last recovery probe stopped mid-flush"))
+            #expect(reason.contains("nothing pending was discarded"))
+            #expect(reason.contains("Remediation:"))
+        }
+        // Still degraded, still holding everything it was given.
+        guard case .degraded(let degradation) = await log.durabilityStatus() else {
+            Issue.record("expected degraded status")
+            return
+        }
+        #expect(degradation.reservedEntries == 3)
+        #expect(degradation.unreservedEntries == 1)
+    }
+
     @Test("A crash mid-episode loses nothing the reserve held: relaunch adopts, flushes on first append, and records the episode as resumed")
     func crashMidEpisodeAdoptsAndFlushes() async throws {
         let dir = freshDirectory()
