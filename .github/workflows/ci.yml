@@ -1205,9 +1205,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Report whether the decorator was verified in this run
+        # Deliberately keyed on the VERDICT OUTPUT, not on `needs.*.result`:
+        # job-level continue-on-error rewrites a failed job's result to
+        # `success`, so reading the result here would print a reassuring word
+        # about a lane that did not run. The verdict is set by the lane's own
+        # last step and is absent unless every step before it passed.
         env:
           VERDICT: ${{ needs.decorator-sdk27.outputs.verdict }}
-          JOB_RESULT: ${{ needs.decorator-sdk27.result }}
         run: |
           set -euo pipefail
           FILES="Sources/TainlockFM/GuardedLanguageModel.swift, Tests/TainlockFMTests/GuardedLanguageModelTests.swift"
@@ -1216,11 +1220,11 @@ jobs:
             echo "Built and tested on the \`xcode-27\` preview image (Xcode 27.0, build 27A5228h)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "::error title=SDK-27 decorator NOT verified in this run::${FILES} were compiled by nothing. The xcode-27 preview lane reported '${JOB_RESULT}' and produced no verdict."
+          echo "::error title=SDK-27 decorator NOT verified in this run::${FILES} were compiled by nothing. The xcode-27 preview lane set no verdict — it failed, was skipped, or never got a runner."
           {
             echo "### SDK-27 decorator: NOT VERIFIED"
             echo ""
-            echo "The \`decorator-sdk27\` lane reported \`${JOB_RESULT}\` and set no verdict, so these files were compiled by **nothing** in this run:"
+            echo "The \`decorator-sdk27\` lane set no verdict — it failed, was skipped, or never got a runner — so these files were compiled by **nothing** in this run:"
             echo ""
             echo "- \`Sources/TainlockFM/GuardedLanguageModel.swift\`"
             echo "- \`Tests/TainlockFMTests/GuardedLanguageModelTests.swift\`"
