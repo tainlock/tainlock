@@ -1283,6 +1283,17 @@ jobs:
       - name: Every TLK citation is real, tested, and not flattened
         run: python3 Scripts/check-assurance-citations.py
 
+      # F-11's regression guard. Commit 3826756 moved ci.yml to macOS 26 /
+      # Xcode 26.4.1 and left release.yml on macos-15 / latest-stable under a
+      # step named "Select Xcode 26" — so the job that BLESSES A TAG ran a
+      # weaker suite than the branch, with nothing in its output saying so.
+      # This is what stops the two drifting apart again silently.
+      - name: Toolchain-agreement guard self-test (drift must fail)
+        run: python3 Scripts/check-release-toolchain.py --self-test
+
+      - name: release.yml and ci.yml agree on runner image and Xcode
+        run: python3 Scripts/check-release-toolchain.py
+
   # DCO (CONTRIBUTING.md): every PR commit carries a Signed-off-by trailer.
   # An inline `git log` trailer check on purpose — a third-party DCO action
   # would be a new pinned dependency for a one-line git query. PR-only:

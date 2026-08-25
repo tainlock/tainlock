@@ -42,7 +42,7 @@ permissions:
 jobs:
   stage-release:
     name: Build, test, and stage the draft release
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -55,10 +55,17 @@ jobs:
           # that needs the token receives it explicitly via env.
           persist-credentials: false
 
-      - name: Select Xcode 26
+      # Pinned to the SAME image and Xcode as ci.yml, and checked by
+      # Scripts/check-release-toolchain.py. `latest-stable` under a step
+      # named "Select Xcode 26" is how this drifted: the FM/App Intents glue
+      # is behind `canImport(FoundationModels)`, so on an older SDK it
+      # compiles to nothing and the release gate's `swift test` blesses the
+      # tag on strictly weaker coverage than CI ran on main — with nothing in
+      # the job output saying so.
+      - name: Select Xcode 26.4.1 (must match ci.yml)
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '26.4.1'
 
       - name: Record toolchain
         run: swift --version
