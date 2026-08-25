@@ -233,6 +233,42 @@ swiftinterface; pinned by test so it can never silently look closed):
   remains `ToolCallGate`/`GuardedTool`, because iOS 27 ships **no
   per-call tool decision hook** (PLATFORM_ASSUMPTIONS.md §12).
 
+**What compiles this, and what a green badge therefore covers.** The
+decorator's *decisions* live in `GuardedModelBoundary`, which carries no
+compilation gate and is built and tested by every CI job on the pinned macOS
+toolchain. The *glue* — `Sources/TainlockFM/GuardedLanguageModel.swift` and
+`Tests/TainlockFMTests/GuardedLanguageModelTests.swift`, 268 lines plus their
+suite — is gated on `canImport(_CoreSpotlight_FoundationModels)`, which is
+false under Xcode 26.x, so only an Xcode 27 toolchain compiles it. Two
+consequences a reader should hold:
+
+- **The iOS-simulator lane does not cover this pair.** The gate includes
+  `os(macOS)`, so the discriminator is the *SDK*, not the platform slice —
+  building for a different destination on Xcode 26.x leaves both files
+  compiled to nothing just as the host build does. Measured, not assumed: an
+  iOS-Simulator build under Xcode 26.5 emits 652 `GuardedModelBoundary`
+  symbols and zero `TainlockGuardedModel` symbols.
+- **The lane that does cover it rides a preview runner image.** CI's
+  `decorator-sdk27` job runs on GitHub's `xcode-27` image
+  (actions/runner-images#14404, Xcode 27.0 build 27A5228h), which is marked
+  preview: its contents may change and its capacity is not guaranteed. The
+  job is therefore `continue-on-error` — a preview outage must not red `main`
+  — which means **a green badge does not by itself assert that these two
+  files were compiled in that run.** What it does assert is that the
+  `decorator-sdk27-report` job ran: it annotates the run and writes a
+  `NOT VERIFIED` block naming both files whenever the preview lane produced
+  no verdict, so an unverified run is loud rather than absent. If the image
+  is withdrawn, the guard below fails and the pair reverts to
+  *verified by named local toolchain only* — which must then be written
+  here rather than left implied.
+
+`Scripts/check-conditional-coverage.py` (CI `governance`) is what keeps that
+honest: it fails when a conditional-compilation site has no lane, when a
+lane's CI job disappears, or when a lane's pinned runner image or Xcode
+selection drifts from what `ci.yml` declares. The in-job
+`--verify-toolchain` half asserts the toolchain the runner actually *gave*,
+because on a preview image asking is not the same as receiving.
+
 ## The multi-agent / MCP boundary (A2A)
 
 When the agent's counterparties multiply — peer agents, MCP-style tool

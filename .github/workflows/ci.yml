@@ -1080,6 +1080,156 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
+  # Conditional-compilation coverage (AUDIT_REPORT_P51.md F-17).
+  #
+  # Every job above builds for the macOS HOST. That leaves two classes of code
+  # compiled by nothing: `#if os(iOS)` branches, and files gated on an SDK the
+  # pinned Xcode does not ship. Both compile away silently, with no job output
+  # saying so, which is the one failure mode a green badge cannot express.
+  # These two lanes close them, and Scripts/check-conditional-coverage.py (run
+  # in the `governance` job) fails if a new gated site appears with no lane,
+  # if a lane's job disappears, or if a lane's toolchain drifts off its pin.
+  # ---------------------------------------------------------------------------
+  platform-slices:
+    name: Platform slices (iOS simulator build)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: '26.4.1'
+
+      - name: Toolchain matches the lane's pin
+        run: python3 Scripts/check-conditional-coverage.py --verify-toolchain platform-slices
+
+      # COMPILE, not test: the suites run on the host lane, and a simulator
+      # test run would buy execution coverage of code that is byte-identical
+      # across slices at the price of a boot-and-install step that fails for
+      # reasons having nothing to do with this package. What is uncovered
+      # today is the compilation of the `os(iOS)` arms in TainlockDetect's
+      # Data Protection helpers — this builds them.
+      - name: Build every target for the iOS Simulator slice
+        run: |
+          set -euo pipefail
+          xcodebuild -scheme Tainlock-Package \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "${RUNNER_TEMP}/dd-ios" \
+            build | tail -20
+
+  # ---------------------------------------------------------------------------
+  # The SDK-27 model-slot decorator (GuardedLanguageModel.swift + its tests).
+  #
+  # `canImport(_CoreSpotlight_FoundationModels)` is false under Xcode 26.x on
+  # EVERY platform, so the `platform-slices` lane above does NOT cover these
+  # two files — the gate includes os(macOS), and the discriminator is the SDK,
+  # not the slice. Only an Xcode 27 toolchain compiles them.
+  #
+  # `xcode-27` is a PREVIEW runner image (actions/runner-images#14404):
+  # GitHub may change its contents, and warns about capacity. So this job is
+  # continue-on-error — a preview outage must not red main — and the
+  # `decorator-sdk27-report` job below is the loud half: it runs on a runner
+  # that is always available and annotates the run when this lane produced no
+  # verdict. A lane that quietly fails to run is indistinguishable from one
+  # that passed, which is precisely the F-17 blind spot in a new costume.
+  # ---------------------------------------------------------------------------
+  decorator-sdk27:
+    name: SDK-27 decorator (preview image; non-blocking)
+    runs-on: xcode-27
+    continue-on-error: true
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # The pin is asserted, never assumed. A preview image whose Xcode moves
+      # under us stops verifying the SDK-27 claims this lane exists to verify,
+      # and would do it silently — the F-11 failure mode, one lane down.
+      - name: Toolchain matches the lane's pin (xcode-27, build 27A5228h)
+        run: python3 Scripts/check-conditional-coverage.py --verify-toolchain decorator-sdk27
+
+      # Without this, the lane passes VACUOUSLY: if the gate is closed, both
+      # files compile to nothing and `swift build`/`swift test` are just as
+      # green as if they had been verified. So the gate is asserted OPEN
+      # before anything is built, and a negative control asserts the probe
+      # can still say "absent" — `-typecheck` is load-bearing here, because
+      # `-parse` does not resolve canImport and reports the overlay present
+      # on an SDK that does not ship it (measured under Xcode 26.5).
+      - name: The SDK-27 gate is actually open on this runner (probe + control)
+        run: |
+          set -euo pipefail
+          cat > "${RUNNER_TEMP}/control.swift" <<'SWIFT'
+          #if canImport(ThisOverlayDoesNotExist_TainlockControl)
+          #error("the canImport probe reports a module that cannot exist — it proves nothing")
+          #endif
+          SWIFT
+          swiftc -typecheck "${RUNNER_TEMP}/control.swift"
+          echo "probe control: an absent module reads as absent"
+          cat > "${RUNNER_TEMP}/gate.swift" <<'SWIFT'
+          #if canImport(FoundationModels) && canImport(_CoreSpotlight_FoundationModels)
+          #else
+          #error("the SDK-27 gate is CLOSED on this runner — this lane would compile GuardedLanguageModel.swift to nothing and report success")
+          #endif
+          SWIFT
+          swiftc -typecheck "${RUNNER_TEMP}/gate.swift"
+          echo "sdk27-gate: OPEN"
+
+      - name: Build (warnings as errors, including test targets)
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+
+      # The decorator's own suite, named explicitly: a bare `swift test` here
+      # would pass just as green if the gate had closed and the file compiled
+      # away, so the filter is what makes this lane evidence rather than a
+      # second copy of build-test.
+      - name: Test the decorator suite
+        run: swift test --filter GuardedLanguageModelTests
+
+      - name: Record the verdict for the report job
+        id: verdict
+        run: echo "verdict=verified" >> "$GITHUB_OUTPUT"
+
+  # The loud half. Runs on an always-available runner, always, and turns "the
+  # preview lane produced nothing" from an absent job nobody notices into an
+  # annotation and a summary line. It does not fail the build — the decision
+  # recorded in THREAT_MODEL.md is that a preview-image outage degrades what
+  # the badge covers rather than blocking the repository.
+  decorator-sdk27-report:
+    name: SDK-27 decorator lane — result
+    needs: [decorator-sdk27]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report whether the decorator was verified in this run
+        env:
+          VERDICT: ${{ needs.decorator-sdk27.outputs.verdict }}
+          JOB_RESULT: ${{ needs.decorator-sdk27.result }}
+        run: |
+          set -euo pipefail
+          FILES="Sources/TainlockFM/GuardedLanguageModel.swift, Tests/TainlockFMTests/GuardedLanguageModelTests.swift"
+          if [ "${VERDICT}" = "verified" ]; then
+            echo "### SDK-27 decorator: VERIFIED" >> "$GITHUB_STEP_SUMMARY"
+            echo "Built and tested on the \`xcode-27\` preview image (Xcode 27.0, build 27A5228h)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error title=SDK-27 decorator NOT verified in this run::${FILES} were compiled by nothing. The xcode-27 preview lane reported '${JOB_RESULT}' and produced no verdict."
+          {
+            echo "### SDK-27 decorator: NOT VERIFIED"
+            echo ""
+            echo "The \`decorator-sdk27\` lane reported \`${JOB_RESULT}\` and set no verdict, so these files were compiled by **nothing** in this run:"
+            echo ""
+            echo "- \`Sources/TainlockFM/GuardedLanguageModel.swift\`"
+            echo "- \`Tests/TainlockFMTests/GuardedLanguageModelTests.swift\`"
+            echo ""
+            echo "\`xcode-27\` is a preview image (actions/runner-images#14404) and may be unavailable, queued out, or changed."
+            echo "The green badge on this run does **not** cover the model-slot decorator. See THREAT_MODEL.md and CLAUDE.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
   # Governance checks (GOVERNANCE.md): license headers + doc links. Both
   # scripts judge only git-tracked bytes (never the local filesystem), so the
   # verdict is runner-independent — the cheapest runner is the right one and
@@ -1105,6 +1255,19 @@ jobs:
 
       - name: Doc links (the audit/governance reading path never dangles)
         run: python3 Scripts/check-doc-links.py
+
+      # F-17's regression guard. Pure text, no toolchain: it fails when a
+      # conditional-compilation site appears that no build lane compiles,
+      # when a lane's job disappears from this file, or when a lane's pinned
+      # runner/Xcode stops matching what this file declares. The lanes above
+      # close today's blind spots; this is what stops a new one opening
+      # unnoticed, which is how the last two were found by an audit rather
+      # than by CI.
+      - name: Conditional-coverage guard self-test (violations must fail)
+        run: python3 Scripts/check-conditional-coverage.py --self-test
+
+      - name: Every conditional-compilation site is compiled by a named lane
+        run: python3 Scripts/check-conditional-coverage.py
 
   # DCO (CONTRIBUTING.md): every PR commit carries a Signed-off-by trailer.
   # An inline `git log` trailer check on purpose — a third-party DCO action

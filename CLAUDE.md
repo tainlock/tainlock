@@ -816,6 +816,51 @@ Every remaining skip needs an adversarial test proving neither hostile content
 nor a hostile/mistaken label can reach it (see FastPathTests). Never trade
 correctness for speed.
 
+### What CI compiles, and what it does not
+
+Every CI job builds for the **macOS host**. That is not the same as "builds
+everything", and the difference is invisible in a green badge: a `#if os(iOS)`
+branch, or a file gated on an SDK the pinned Xcode does not ship, compiles to
+NOTHING with no job output saying so. Two lanes and one guard exist because an
+audit, not CI, found 268 lines nobody was compiling (F-17).
+
+- **`platform-slices`** (`macos-26` / Xcode `26.4.1`) builds every target for
+  the iOS Simulator slice. Compile only — the suites run on the host lane.
+  This is what compiles the `os(iOS)` arms of TainlockDetect's Data
+  Protection helpers.
+- **`decorator-sdk27`** (`xcode-27`, Xcode 27.0 build `27A5228h`) builds AND
+  tests `Sources/TainlockFM/GuardedLanguageModel.swift` and
+  `Tests/TainlockFMTests/GuardedLanguageModelTests.swift` — the only two
+  files gated on `canImport(_CoreSpotlight_FoundationModels)`. **The
+  `platform-slices` lane does not cover them**: the gate includes
+  `os(macOS)`, so the discriminator is the SDK, not the slice, and Xcode 26.x
+  leaves them empty on every destination. The lane opens with a probe that
+  asserts the SDK-27 gate is actually OPEN, because otherwise the job passes
+  vacuously — both files compile away and `swift build`/`swift test` are just
+  as green as if they had been verified.
+- **`xcode-27` is a PREVIEW runner image** (actions/runner-images#14404).
+  GitHub may change or withdraw it, so `decorator-sdk27` is
+  `continue-on-error` and `decorator-sdk27-report` — on an always-available
+  runner, with `if: always()` — annotates the run and writes a `NOT VERIFIED`
+  block naming both files whenever the preview lane produced no verdict. If
+  the image goes away, that pair reverts to *verified by named local
+  toolchain only*, and THREAT_MODEL.md must say so rather than leave it
+  implied. A documented unverified file is acceptable; a silently unverified
+  one is not.
+- **`Scripts/check-conditional-coverage.py`** (CI `governance`, `--self-test`
+  first as usual) is the regression guard: it fails when a new
+  conditional-compilation site has no lane, when a lane's entry goes stale,
+  when a lane's CI job disappears, or when a lane's pinned runner/Xcode
+  drifts from what `ci.yml` declares. Its `--verify-toolchain` mode runs
+  inside each lane and asserts the toolchain the runner actually GAVE — on a
+  preview image, asking is not the same as receiving. Adding a new
+  `#if os(...)`-gated or SDK-gated file requires adding it to that script's
+  COVERAGE table in the same change; there is no way to add one silently.
+
+`os(tvOS)` is deliberately unmapped: `Package.swift` declares no tvOS
+platform, so the guard resolves it as unsupported and refuses to let any lane
+claim it.
+
 ## When adding or changing a control — required checklist
 
 - [ ] No model call entered the security decision path (principle 1).
