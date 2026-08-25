@@ -103,12 +103,13 @@ compromised."; `CLAUDE.md` principle 1.
 | B9 | Diagnostic sinks are observability, not evidence | DETECTION | `SecureAuditLog` is the evidence surface |
 | B10 | A custom `DurableAuditing` store reports degradation honestly | OPEN | `SecureAuditLog` implements it; a dishonest store still cannot fake a successful commit |
 | B11 | Every model handoff is routed through `guardHandoff` | OPEN | **none detects a bypassed transport**; `requiresOnDeviceOnly` preemption at session creation. TLK001/002 backstop undeclared capabilities — a different failure |
-| B12 | A host that mints consent grants surfaces revocation in its own UI | OPEN | `ConsentGrantRegistry.revokeAll()` exists; grants die with the process (no persistence), and every TTL/use cap bounds the damage of a grant the user forgot |
-| B13 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
+| B12 | Runtime instruction sets are screened, and the host honors the channel's verdicts | OPEN | TLK013/TLK014 (both heuristic); the escalating `instructionSuppression` marker stales in-flight decisions and stays sticky. **None of these see a host that screens and then disregards the verdict**, or one that never asks |
 | B14 | The host routes its model through the `TainlockGuardedModel` decorator | OPEN | none beyond docs; a bare-model session has no boundary (B11's instance at the executor seam), and no "bare model used" heuristic is proposed |
 | B15 | A wrapped provider honors the request and its declared destination | OPEN | fail-closed default: an underivable destination is `.server(.unknown)`, strictest of both rows; a wrapped type's self-declared `.onDevice` is clamped to it (cannot self-exempt from the gate — M2b); only the adopter's own explicit wrong declaration under-gates (A1/A2). A dishonest executor's own behavior is out of scope |
 | B16 | Every App Intent action is routed through `guardAction`, and the host operates the control the gate demands | OPEN | TLKA005 flags an unguarded `perform()` it can see; TLK002 flags a declared side effect with no policy; `IntentControlMapping` names the required control (a Tainlock-demanded confirmation maps only to the UNCONDITIONAL `requestConfirmation` form). An intent that never routes through the gate has no boundary at all — B11's class at the App Intents seam |
 | B17 | A host that compacts session history preserves taint across the compaction | DETECTION | one `ModelSessionTaint` across every transform is monotonic by construction; `ingestSummary` re-enters a summary at the session's exposure and stales in-flight decisions on a new marker; `recordCompaction` carries no trust knob; TLK017 flags a compacting profile with no declared carry-forward; a NEW session rebuilt from a compacted transcript needs `stage(inheriting:)` (the one hole the ratchet cannot close alone) |
+| B18 | A host that mints consent grants surfaces revocation in its own UI | OPEN | `ConsentGrantRegistry.revokeAll()` exists for the host to call and voiding stales bound decisions; grants die with the process (no persistence) and every TTL/use cap bounds the damage of one the user forgot. **None of these put a revocation control in front of the user** — only the host can |
+| B19 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -1020,6 +1021,61 @@ through `PersistedTaint` (this is the A10/TLK009 family, one turn earlier).
 compaction as laundering"; corpus MEM-007/MEM-008; `CompactionBoundaryTests`.
 From the 2026-08 context-compaction work.
 
+#### B18 — A host that mints consent grants surfaces revocation in its own UI
+
+> A host wiring `ConsentGrantRegistry` gives the user somewhere to see the
+> grants that exist and to withdraw one before it expires on its own.
+
+**If false** — a grant the user no longer wants keeps covering low-tier
+confirmations until its TTL or use cap runs out, and the user has no way to
+say so. This is a *consent-quality* failure, not a gate failure: every bound
+the sheet stated is still enforced, and nothing a grant covers was ever above
+the `.confirm` tier. But risk-proportional consent earns its place by being
+consent, and consent the user cannot take back is a weaker thing than the
+sheet implied.
+
+**Direction** — OPEN.
+
+**Compensating control** — `ConsentGrantRegistry.revokeAll()` exists for the
+host to call, and voiding advances the grant's generation counter so
+in-flight decisions bound to it refuse as `.staleDecision` rather than
+running on withdrawn consent. Grants are in-process state with no
+persistence, so they die with the process — the fail-closed direction, and it
+bounds the exposure to one app lifetime. Every grant additionally carries a
+monotonic TTL and a use cap, both rendered on the sheet exactly as enforced.
+None of these put a revocation control in front of the user; only the host
+can do that.
+
+**Source** — `Tainlock/Consent/ConsentGrant.swift`; THREAT_MODEL.md
+"Confirmation fatigue as an attack". From the P42 consent work.
+
+#### B19 — The consent flood window sees the prompts the user actually experienced
+
+> The confirmations, authentications, and grant-approval sheets the flood
+> detector counts are the ones the user is really being shown.
+
+**If false** — the anti-fatigue escalation under-fires. A user drowning in
+prompts raised on paths the window cannot see is exactly as fatigued, and
+the tier stays `.low` where the flood rule would have raised it to `.high`.
+The failure is a missed escalation, never a granted one: the window can only
+ever make the tier stricter, so a blind spot costs escalation and never
+manufactures approval.
+
+**Direction** — OPEN (bounded).
+
+**Compensating control** — the window counts exactly three things and the
+docstring enumerates them: confirm sheets, authenticate prompts, and
+grant-approval sheets — all and only from `guardAction` calls that wire a
+`ConsentCheck` against THAT registry. Prompts on other paths, or against
+another registry, are invisible to it, and the bound is stated rather than
+implied. `AnomalyDetector.confirmationFlood` is the evidence-side twin: it
+watches the whole audit stream, so a flood the consent window missed is
+still visible to an operator after the fact — detection, not escalation.
+
+**Source** — `Tainlock/Consent/ConsentModel.swift`;
+`Tainlock/Consent/ConsentGrant.swift` (the front-pruned window);
+`TainlockDetect/AnomalyDetector.swift`. From the P42 consent work.
+
 ---
 
 ## C. Adversary model assumptions
@@ -1544,3 +1600,13 @@ that cannot start can neither gate nor explain itself.
   it.
 - Rows are never silently deleted. If an assumption stops being load-bearing
   because a control now enforces it, say so in the row and keep the history.
+- **Ids are never reused, including after a mis-assignment.** `B13` is retired
+  and permanently unassigned: the two P42 consent assumptions were added to
+  the Summary table on ids `B12`/`B13` that `B12`'s detail entry (the
+  instruction channel) already held, so for a while `B12` meant two different
+  things in two different sections and neither consent assumption had a detail
+  entry at all. The consent pair now lives at `B18`/`B19` with full entries;
+  `B12` keeps its original meaning and the summary row it never had. Reusing
+  `B13` for something new would make every citation written in that window
+  ambiguous, which is the defect, not the fix. Found by
+  `Scripts/check-assurance-citations.py`, not by a reader.

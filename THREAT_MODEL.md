@@ -690,8 +690,8 @@ is a DECLARATION, in the same threat position as any declared `Capability`
 files has approved what the developer declared, not what the code does. Grants
 are in-process state with no persistence: they die with the process, which is
 the fail-closed direction, but it also means a host must surface revocation in
-its own UI (B12). And the flood window sees only checkpoints from calls that
-wired a `ConsentCheck` against that registry (B13).
+its own UI (B18). And the flood window sees only checkpoints from calls that
+wired a `ConsentCheck` against that registry (B19).
 
 `.confirmedByGrant` is a distinct audit outcome, and every confirm-tier
 decision records `consent-tier:`. An auditor proves "no high-risk action was
