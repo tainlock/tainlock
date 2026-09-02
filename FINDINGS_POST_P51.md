@@ -58,3 +58,59 @@ other jobs, and it is not uniformly a defect:
   **self-test first, then the real check**. There the suppression is correct and
   must stay: a guard whose self-test failed has not earned the right to report
   a verdict. Do not "fix" those.
+
+---
+
+## F-27 · LOW (latency) · The encoding-chain marker gate was 30 % of every injection scan, and the docstring said it was cheap
+
+**Found:** 2026-09-02, attributing the `scan-ascii-4k` cost after F-26.
+
+**What was wrong.** `Redactor.scan` calls `EncodingChain.decode` on every input.
+On clean content the peel decodes nothing and returns after the marker gate,
+which is what both docstrings said: "clean content decodes nothing and pays
+only the marker scan", and "sweeping first costs one guarded scalar pass on
+clean text".
+
+Both sentences were true and both were misleading, because neither said what
+that pass cost. The gate is `TextNormalizer.stripInvisibles` →
+`Canonicalizer.sweep`, whose guard asks `needsSweep` about every scalar, and
+`needsSweep` reached Unicode property tables **twice per scalar**
+(`isDefaultIgnorableCodePoint` and `generalCategory`). On the 4 KB clean-ASCII
+benchmark fixture that is ~8,000 property lookups to decide that nothing needs
+decoding.
+
+Measured by same-commit ablation: **261 µs of an 876 µs scan — 30 %**, the
+single largest line item, larger than every needle scan in the library put
+together (144 µs across 144 full-haystack passes). For comparison, F-18's
+bounded-gap matcher — the change that actually tripped the budget — costs
+31 µs. The cheap-sounding claim was hiding eight times the cost of the change
+everyone was looking at.
+
+**Fix.** An ASCII early-out in `Canonicalizer.needsSweep` and
+`isStrippableInvisible`. It is exact BY CONSTRUCTION, the same argument
+`TextNormalizer.isPureASCII` already rests on and the only kind of fast path
+CLAUDE.md permits: every scalar the sweep removes or decodes lives above
+U+007F — bidi controls at U+202A–E / U+2066–9, the tag block at
+U+E0000–E007F, and `Default_Ignorable_Code_Point` / `Cf` / U+2800, none of
+which Unicode assigns below U+0080. It is content-determined and unclaimable:
+the check reads the scalar's own value, so no label, flag, or declaration can
+route hostile text around it, and any non-ASCII scalar takes the full
+predicate unchanged.
+
+`asciiIsNeverSwept` enumerates all 128 ASCII scalars against the observable
+behaviour of `sweepText`, so the construction argument is checked rather than
+asserted; `nonASCIIInvisiblesStillSwept` is its counterweight, so an early-out
+that fired on everything could not pass the enumeration vacuously.
+
+**Measured result** (same fixture, same machine, min of 3 interleaved rounds,
+release): `scan` 877–885 µs → 622–625 µs, **−29 %**. That is ~8× what F-18
+added. Full suite green: 1,671 tests, 213 suites, 1 pre-existing known issue.
+
+**Both docstrings now state the cost** rather than implying it away — that is
+the claim-vs-code half of this finding, and it is the half that let the cost
+sit unexamined through several audits.
+
+**Not claimed.** This changes no verdict. Every signal, every span and every
+disposition is byte-identical before and after; the security property the gate
+buys — that the marker is read on the SWEPT view, so a zero-width-split blob
+cannot claim the skip — is untouched.

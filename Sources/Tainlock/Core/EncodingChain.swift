@@ -129,6 +129,16 @@ package enum EncodingChain {
         // clean text (`sweepText` returns the string unchanged when nothing
         // needs sweeping), and the gate then reads actual post-sweep bytes, so
         // no hostile input can claim the skip.
+        //
+        // What that guarded pass COSTS is worth stating, because for a while
+        // it was the single most expensive thing in the injection scan: it
+        // asks `Canonicalizer.needsSweep` about every scalar, and that
+        // predicate reached Unicode property tables twice per scalar until an
+        // exact-by-construction ASCII early-out was added (F-27). On a 4 KB
+        // clean-ASCII input this gate was 30% of `Redactor.scan` while
+        // decoding nothing; it is now a byte-comparison pass. The security
+        // property is unchanged — the gate still reads the swept view, and any
+        // non-ASCII scalar still takes the full predicate.
         let swept = TextNormalizer.stripInvisibles(text)
         guard hasEncodingMarker(swept) else {
             return Result(layers: [], hitBound: false)

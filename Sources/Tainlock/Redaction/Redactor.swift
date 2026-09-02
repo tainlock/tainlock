@@ -375,8 +375,10 @@ public struct Redactor: Sendable {
 
         // Layered-encoding rescan: peel base64/hex/percent/entity chains (bounded,
         // marker-gated — clean content decodes nothing and pays only the marker
-        // scan) and re-run the KEYWORD and STRUCTURAL checks on each decoded
-        // layer. A decoded
+        // scan, which since F-27 is a byte pass rather than two Unicode
+        // property lookups per scalar; it was 30% of this function's cost when
+        // that claim was first written) and re-run the KEYWORD and STRUCTURAL
+        // checks on each decoded layer. A decoded
         // layer's CONTENT never re-raises `.encodedPayload` — that stays the
         // surface regex's job (a decoded blob is not itself "an encoded
         // payload"), preserving the documented 40-char-run contract; the rescan

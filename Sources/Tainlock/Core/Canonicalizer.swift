@@ -306,14 +306,42 @@ public struct Canonicalizer: Sendable {
     /// (it never escalates), and the alternative — leaving a zero-width joiner in
     /// place — is a documented keyword-splitting evasion channel.
     private static func isStrippableInvisible(_ scalar: Unicode.Scalar) -> Bool {
+        // Same exact-by-construction ASCII early-out as `needsSweep`, repeated
+        // here because `sweep`'s own scalar loop reaches this function without
+        // going through that guard — an input that DOES need sweeping still
+        // walks every one of its (mostly ASCII) scalars through the Unicode
+        // property lookups below.
+        if scalar.isASCII { return false }
         if bidiControls.contains(scalar) || tagBlock.contains(scalar.value) { return false }
         return scalar.properties.isDefaultIgnorableCodePoint
             || scalar.properties.generalCategory == .format // Cf
             || scalar == "\u{2800}" // BRAILLE PATTERN BLANK
     }
 
+    /// Whether the sweep would touch `scalar` at all — the discriminator the
+    /// `sweep` guard runs over every scalar of every input.
+    ///
+    /// The ASCII early-out is EXACT BY CONSTRUCTION, not an approximation, and
+    /// it is the same argument `TextNormalizer.isPureASCII` rests on: every
+    /// scalar this pass removes or decodes lives above U+007F. `bidiControls`
+    /// is U+202A–E and U+2066–9; `tagBlock` is U+E0000–E007F; and
+    /// `isStrippableInvisible` keys on `Default_Ignorable_Code_Point`,
+    /// general category `Cf`, and U+2800 — Unicode assigns none of those to
+    /// any scalar below U+0080 (`asciiIsNeverSwept` enumerates all 128 and
+    /// asserts it, so "by construction" is checked rather than claimed).
+    /// It is also unclaimable: the check reads the scalar's own value, so a
+    /// non-ASCII scalar always takes the full path and no label or flag can
+    /// route hostile text around it.
+    ///
+    /// It is here because it is load-bearing for latency, not tidiness. The
+    /// property lookups below go through Unicode tables and cost far more than
+    /// the comparisons around them; on a 4 KB clean-ASCII input this guard ran
+    /// two of them per scalar and made `EncodingChain.decode`'s marker gate —
+    /// which the Redactor calls on every scan — 30% of the whole injection
+    /// scan while decoding nothing. See F-27.
     private static func needsSweep(_ scalar: Unicode.Scalar) -> Bool {
-        bidiControls.contains(scalar) || tagBlock.contains(scalar.value)
+        if scalar.isASCII { return false }
+        return bidiControls.contains(scalar) || tagBlock.contains(scalar.value)
             || isStrippableInvisible(scalar)
     }
 

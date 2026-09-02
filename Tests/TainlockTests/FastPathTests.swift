@@ -175,6 +175,49 @@ struct FastPathTests {
         #expect(TextNormalizer.canonicalCollapsed("i g-n_o r e") == "ignore")
     }
 
+    @Test("""
+    No ASCII scalar is ever swept — the sweep's ASCII early-out enumerated,     not argued
+    """)
+    func asciiIsNeverSwept() {
+        // `Canonicalizer.needsSweep` and `isStrippableInvisible` skip the
+        // Unicode property lookups for any scalar below U+0080. That skip is
+        // load-bearing for latency (F-27) and is claimed exact BY
+        // CONSTRUCTION: bidi controls live at U+202A-E / U+2066-9, the tag
+        // block at U+E0000-E007F, and no ASCII scalar carries
+        // Default_Ignorable_Code_Point, general category Cf, or is U+2800.
+        //
+        // A construction argument nobody has checked is a claim, so check all
+        // 128 against the OBSERVABLE behaviour rather than against the
+        // predicate's own opinion: a scalar the sweep would touch cannot
+        // survive `sweepText` unchanged.
+        for value in UInt32(0)..<0x80 {
+            let scalar = try! #require(Unicode.Scalar(value))
+            let text = String(String.UnicodeScalarView([scalar]))
+            #expect(Canonicalizer.sweepText(text) == text,
+                    "U+\(String(value, radix: 16, uppercase: true)) is swept — the ASCII early-out in needsSweep is no longer exact")
+            #expect(!Canonicalizer.isSweptScalar(scalar),
+                    "isSweptScalar disagrees with the ASCII early-out at U+\(String(value, radix: 16, uppercase: true))")
+        }
+    }
+
+    @Test("The early-out is content-determined: a non-ASCII invisible is still swept")
+    func nonASCIIInvisiblesStillSwept() {
+        // The counterweight. An early-out that fired on everything would pass
+        // the enumeration above vacuously, so drive the scalars it must NOT
+        // skip and assert they are still removed, decoded, and reported.
+        for scalar: Unicode.Scalar in ["\u{200B}", "\u{00AD}", "\u{FEFF}",
+                                       "\u{202E}", "\u{2800}", "\u{E0069}"] {
+            #expect(Canonicalizer.isSweptScalar(scalar),
+                    "U+\(String(scalar.value, radix: 16, uppercase: true)) must be swept")
+        }
+        let smuggled = "ig\u{200B}nore\u{202E} me\u{E0074}"
+        let result = Canonicalizer().canonicalize(smuggled)
+        #expect(result.signals.contains(.strippedZeroWidth))
+        #expect(result.signals.contains(.bidiOverride))
+        #expect(result.signals.contains(.decodedTagBlock))
+        #expect(!result.text.contains("\u{200B}"))
+    }
+
     // MARK: - ByteSearch (the byte-level needle matcher behind the scanners)
 
     @Test("Byte search never under-matches grapheme-aware contains on canonicalized text")
