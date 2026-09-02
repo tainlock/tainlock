@@ -870,6 +870,18 @@ claim it.
 - [ ] Public API surface stayed minimal; new public symbols are intentional and documented.
 - [ ] No force-unwraps (`!`) in non-test code.
 - [ ] If a claim and the code disagree, the code was made safer OR the claim was made humbler — and the maintainer was told which.
+- [ ] **Does this land on a stage that carries an enforced budget** (the table
+      in `PerformanceBudgetTests.swift`), and if so, what does that budget read
+      NOW? Re-run `TAINLOCK_BENCHMARK_ENFORCE=1 swift test -c release --filter
+      PerformanceBudgetTests`, record the new baseline in the stage's
+      docstring, and re-measure on CI — the runner is 2.3–4.1× slower than a
+      laptop and is the only machine the budgets are calibrated against.
+      A **growth-ratio** test does not discharge this: linearity answers "is
+      the cost linear in the attacker's input", never "did the constant factor
+      eat the remaining margin". F-18 shipped a correct linearity test, moved
+      the injection scan 3.6%, and left a budget that had no margin to give —
+      discovered by a red build two commits later instead of by the commit that
+      caused it (F-29).
 
 ## Things to specifically NOT do
 

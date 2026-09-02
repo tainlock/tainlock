@@ -243,6 +243,27 @@ the best available basis and a far better one than a laptop, but it is not a
 distribution. The stages F-27 made cheaper carry a pre-F-27 worst case, which
 is conservative in the direction that costs discrimination rather than safety.
 
+### F-29's root cause, and the process fix
+
+None of this was found by the commit that caused it. F-18 landed a 3.6% cost
+increase on a stage with no margin, shipped a correct linearity test with it,
+and consulted no budget; the breach surfaced two commits later as a red build
+whose failure message named the wrong culprit.
+
+`CLAUDE.md`'s "When adding or changing a control — required checklist" is where
+that question belongs and it was not there. It now asks whether the change
+lands on a stage carrying an enforced budget and what that budget reads now,
+with the command to run, the instruction to record the new baseline, and the
+reason a growth-ratio test does not discharge it: **linearity answers "is the
+cost linear in the attacker's input", never "did the constant factor eat the
+remaining margin"**. Both are real questions; F-18 answered the first
+carefully and never asked the second.
+
+Not done, and named rather than left implicit: `CONTRIBUTING.md` carries no
+equivalent obligation for outside contributors — it mentions the benchmark
+reproduction script but never the enforced budgets. Adding it is a reasonable
+next step and is the maintainer's call, not this change's.
+
 ---
 
 ## F-30 · LOW · "Several × headroom" was a claim about a ratio nobody had counted, and nothing held the two published copies of these numbers together
