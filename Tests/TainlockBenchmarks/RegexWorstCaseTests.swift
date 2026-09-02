@@ -84,8 +84,25 @@ private let largeSize = smallSize * 4
 /// purpose — this is an algorithmic-complexity tripwire, not a latency budget:
 /// the pre-fix quadratic grapheme walk took MINUTES on this shape, so anything
 /// in this range distinguishes correct from catastrophic with room to spare.
+///
+/// RECALIBRATED 2026-09-02, from 250 ms / 1500 ms. One number covers four
+/// shapes whose CI medians span 4.9 ms to 219.6 ms, and the expensive one —
+/// `nfkc-expanding` — was sitting at 88% of the old budget (197.4, 196.4,
+/// 181.8, 219.6 ms across the four recorded runs). A tripwire whose job is to
+/// separate "correct" from "minutes" had 1.14× margin on a runner whose
+/// medians move 20% between runs, so its next failure would have been a
+/// calibration artefact wearing the words "catastrophic regression" — the
+/// same shape as F-29 on `scan-ascii-4k`, found by applying that finding's
+/// rule to the rest of the suite rather than by another red build.
+///
+/// 750 ms is 3.4× the worst observed. It stays a complexity tripwire: the
+/// blowup this guards against was MINUTES, so 750 ms still catches it by
+/// roughly two orders of magnitude. The three cheap shapes keep a very loose
+/// budget, which is the accepted cost of one shared number — a per-shape
+/// budget would tighten them into latency budgets, which this deliberately
+/// is not.
 private let defaultBudgetWorstCaseBudget =
-    StageBudget(median: .milliseconds(250), p99: .milliseconds(1500))
+    StageBudget(median: .milliseconds(750), p99: .milliseconds(3000))
 
 @Suite("Regex worst case — every pattern stays linear on hostile input", .serialized)
 struct RegexWorstCaseTests {

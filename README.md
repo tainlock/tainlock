@@ -730,37 +730,48 @@ On-device agent UX is latency-sensitive, so the deterministic path carries an
 **enforced performance budget**: per-stage latency benchmarks run in CI on a
 release build (`Tests/TainlockBenchmarks`, the `performance-budget` job), and a
 stage that regresses past its budget fails the build. The budget table in
-`PerformanceBudgetTests.swift` is the single source of truth; the numbers below
-are its measured baselines (Apple M-series, release build, representative 4 KB
-inputs — costs scale linearly with input size; every Tainlock pattern is
-bounded, with no nested unbounded regex quantifiers, so a hostile blob should
-not trigger super-linear blowup — a property held by construction and enforced
-by the CI p99 latency ceilings and the fuzz job's per-case time caps, not a
-formal proof).
+`PerformanceBudgetTests.swift` is the single source of truth (costs scale
+linearly with input size; every Tainlock pattern is bounded, with no nested
+unbounded regex quantifiers, so a hostile blob should not trigger super-linear
+blowup — a property held by construction and enforced by the CI p99 latency
+ceilings, the `worst-case linearity` step's growth ratios, and the fuzz job's
+per-case time caps, not a formal proof).
 
-| Stage (4 KB input) | Measured median | CI budget (median) |
-|---|---|---|
-| Bare gate — policy, budget charge, token mint + double re-verification, audit append | well under 1 ms | 1 ms |
-| Policy evaluation (`strictDefault`) | ~0.17 µs | 50 µs |
-| Canonicalization, clean ASCII (fast path) | ~5 µs | 100 µs |
-| Canonicalization, evasion-dense Unicode (worst case) | ~0.8 ms | 3 ms |
-| Injection scan, ASCII content (incl. token-split, rot13 needles, encoding-chain rescan) | ~1.2 ms | 2 ms |
-| Redaction of clean ASCII content (the full path — identical under every trust label) | ~4.5 ms | 30 ms |
-| Full untrusted redaction incl. PII strip (worst case) | ~7 ms | 40 ms |
-| Full-kinds PII detection, PII-dense payload | ~12 ms | 60 ms |
-| Egress screen, secrets-only `kinds` | ~2.5 ms | 10 ms |
-| Egress screen, default full-PII | ~6 ms | 30 ms |
-| **Full gate + secrets-only egress screen** | **~2.6 ms** | 10 ms |
-| Full gate + default full-PII egress screen | ~5.5 ms | 30 ms |
+**Two baseline columns, because they answer different questions.** *Laptop* is
+what an adopter's hardware looks like (Apple M-series, release build, 2026-09-02)
+— read that column to decide whether Tainlock fits your latency budget. *CI* is
+the worst median observed on the GitHub `macos-26` runner across the four
+recorded enforced runs, and it is the only column the budgets are calibrated
+against, because that runner is where they are enforced and it is 2.3–4.1×
+slower than the laptop. Calibrating on the laptop column is exactly how the
+injection-scan budget came to have no headroom at all (F-29).
+
+| Stage (4 KB input) | Laptop median | CI worst median | CI budget (median) |
+|---|---|---|---|
+| Bare gate — policy, budget charge, token mint + double re-verification, audit append | ~20 µs | 106 µs | 1 ms |
+| Policy evaluation (`strictDefault`) | ~0.2 µs | 0.7 µs | 50 µs |
+| Canonicalization, clean ASCII (fast path) | ~3 µs | 8.0 µs | 100 µs |
+| Canonicalization, evasion-dense Unicode (worst case) | ~0.32 ms | 1.22 ms | 3 ms |
+| Injection scan, ASCII content (incl. token-split, rot13 needles, encoding-chain rescan) | ~0.63 ms | 1.41 ms | 4 ms |
+| Redaction of clean ASCII content (the full path — identical under every trust label) | ~3.3 ms | 13.21 ms | 30 ms |
+| Full untrusted redaction incl. PII strip (worst case) | ~3.8 ms | 15.37 ms | 40 ms |
+| Full-kinds PII detection, PII-dense payload | ~5.9 ms | 24.38 ms | 60 ms |
+| Egress screen, secrets-only `kinds` | ~0.99 ms | 3.30 ms | 10 ms |
+| Egress screen, default full-PII | ~2.9 ms | 11.29 ms | 30 ms |
+| **Full gate + secrets-only egress screen** | **~1.03 ms** | 3.66 ms | 10 ms |
+| Full gate + default full-PII egress screen | ~2.9 ms | 10.33 ms | 30 ms |
 
 What this means in practice:
 
-- **The gate itself is effectively free** (~18 µs) — confirmation sheets,
-  Face ID, and model inference dwarf it. Wrapping an action in `guardAction`
-  costs no perceivable latency.
+- **The gate itself is effectively free** (~20 µs on the laptop, ~106 µs
+  worst-observed on the CI runner) — confirmation sheets, Face ID, and model
+  inference dwarf it. Wrapping an action in `guardAction` costs no perceivable
+  latency.
 - **The Tainlock-owned deterministic path stays well under one 120 Hz frame**
   (8.3 ms): a full gate with canonicalization and a secrets-class egress
-  screen measures ~2.6 ms median end-to-end.
+  screen measures ~1.0 ms median end-to-end on the laptop, and 3.7 ms
+  worst-observed on the slower CI runner. The claim is stated against both
+  because it has to hold on the slower one to be worth making.
 - **The expensive stage is Apple's `NSDataDetector`** (phone/address/date
   recognizers inside the default full-PII screen): several milliseconds per
   4 KB with heavy tails. Tainlock cannot make Apple's recognizers faster; it

@@ -169,3 +169,76 @@ entirely, so the last verdict anyone had from the DoS guard was from 2026-08-11.
 F-26 was filed as a structural defect on the argument that a suppressed guard
 is worse than the breach that suppresses it. The very next run produced the
 evidence.
+
+---
+
+## F-29 · MEDIUM · The budget table was calibrated against a laptop, and enforced on a runner 2.3–4.1× slower
+
+**Found:** 2026-09-02, from the CI history behind run 32859179744.
+
+**What was wrong.** The budget table's own calibration note said medians sit
+"~3–4× above the measured M-series-laptop median … so a budget failure means a
+code regression rather than a slower CI runner". Budgets are enforced on the
+GitHub `macos-26` runner, which is **2.3–4.1× slower** than that laptop on
+these stages (measured 2026-09-02: scan 2.3×, gate-e2e 3.3×, egress 3.2×,
+redact-clean 4.0×, pii-detect 4.1×). A budget set at 3–4× the laptop median is
+therefore set at roughly **1× the CI median** — no headroom on the only machine
+that enforces anything.
+
+**It is not the whole table.** That was the initial hypothesis and it is wrong,
+which matters because the fix would have been much larger. Worst-CI-median
+against budget, across the four recorded enforced runs:
+
+| stage | worst CI median | budget | headroom |
+|---|---|---|---|
+| `scan-ascii-4k` | 2.16 ms | 2 ms | **0.93×** |
+| `scanBudget.default.nfkc-expanding` | 219.63 ms | 250 ms | **1.14×** |
+| `redact-clean-ascii-4k` | 13.21 ms | 30 ms | 2.27× |
+| `canonicalize-hostile-4k` | 1.22 ms | 3 ms | 2.46× |
+| `pii-detect-4k` | 24.38 ms | 60 ms | 2.46× |
+| `redact-untrusted-hostile-4k` | 15.37 ms | 40 ms | 2.60× |
+| `egress-inspect-4k` | 11.29 ms | 30 ms | 2.66× |
+| `gate-e2e-secrets-only` | 3.66 ms | 10 ms | 2.73× |
+| `gate-e2e-allow` | 10.33 ms | 30 ms | 2.90× |
+| `egress-inspect-secrets-only-4k` | 3.30 ms | 10 ms | 3.03× |
+| `gate-core-allow` | 106.4 µs | 1 ms | 9.4× |
+| `canonicalize-ascii-4k` | 8.0 µs | 100 µs | 12.5× |
+| `policy-decide` | 0.7 µs | 50 µs | 71× |
+
+Two stages are outside the family; nine sit at 2.3–3.0×; three microsecond
+stages are generously loose and harmless. So the defect is **two mis-set
+numbers plus a calibration rule stated against the wrong machine**, not a
+table-wide error.
+
+`scanBudget.default.nfkc-expanding` is the one nobody was looking for, and it
+was found by applying the rule to the rest of the suite rather than by another
+red build. It is a *complexity* tripwire — the blowup it guards against took
+MINUTES — sitting at 88% of its budget on a runner whose medians move 20%
+between runs. Its next failure would have been a calibration artefact wearing
+the words "catastrophic regression".
+
+**Fix.**
+
+* `scanASCII` **2 ms → 4 ms**: 2.8× the post-F-27 CI median of 1.41 ms. That is
+  one sample, on a stage whose CI medians have spanned ±26%, so the number
+  carries a variance allowance rather than sitting on the observation — which
+  is precisely what 2 ms did. Note the ordering: **F-27 did the work**, cutting
+  29% of the stage's cost; this number stops under-stating the headroom the fix
+  bought, rather than manufacturing headroom to hide a regression.
+* `defaultBudgetWorstCaseBudget` **250/1500 ms → 750/3000 ms**: 3.4× the worst
+  observed. Still a complexity tripwire — a minutes-scale blowup is caught by
+  roughly two orders of magnitude.
+* **Nothing else moved.** `redact-clean-ascii-4k` (2.27×) and `pii-detect-4k`
+  (2.46×) sit at the bottom of the family and are named in the file as the two
+  to watch; both hold 56–61% margin. A budget changed without a reason is a
+  tripwire loosened without a reason.
+* The calibration rule is now **stated so it can be applied**: a median budget
+  is at least 2.5× the worst median that stage has produced on the CI runner.
+  Each stage records two baselines — `laptop` (for adopters asking what this
+  costs on a device) and `CI` (the only figure that calibrates) — and README's
+  table carries both columns for the same reason.
+
+**Honest limit.** The CI column is four runs, three of them from one day. It is
+the best available basis and a far better one than a laptop, but it is not a
+distribution. The stages F-27 made cheaper carry a pre-F-27 worst case, which
+is conservative in the direction that costs discrimination rather than safety.

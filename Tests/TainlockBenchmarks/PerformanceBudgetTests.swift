@@ -10,8 +10,12 @@
 //   • The Tainlock-owned deterministic path — canonicalization, injection
 //     scan, policy, the gate machinery, and a secrets-class egress screen —
 //     stays WELL UNDER ONE 120 Hz FRAME (8.3 ms) end-to-end on a
-//     representative 4 KB input: ~2.6 ms median measured, ~40 µs for the
-//     bare gate. This is the enforced claim for latency-sensitive flows.
+//     representative 4 KB input: ~1.0 ms median on the reference laptop and
+//     3.7 ms worst-observed on the CI runner, with ~20 µs / ~106 µs for the
+//     bare gate. Both sides of that are under the frame, which is what makes
+//     this the enforced claim for latency-sensitive flows — an adopter runs
+//     on a device, not on a shared runner, but the claim has to survive the
+//     slower of the two machines to be worth making.
 //   • The DEFAULT egress screen adds Apple's full NSDataDetector PII pass
 //     (phone/address/date recognizers): several ms median on 4 KB with heavy
 //     tails — real money on a UI-latency budget. Tainlock cannot make
@@ -25,9 +29,18 @@
 //  Budgets are asserted in the CI job that sets TAINLOCK_BENCHMARK_ENFORCE=1
 //  on a release build. The MEDIAN is the tripwire (a real regression moves
 //  it); the p99 ceiling is deliberately loose to absorb shared-runner
-//  scheduler noise. Numbers are calibrated to leave several × headroom over
-//  an M-series laptop so a budget failure means a code regression, not a
-//  slow runner.
+//  scheduler noise.
+//
+//  CALIBRATION BASIS: THE CI RUNNER, NOT A LAPTOP. This used to read
+//  "calibrated to leave several × headroom over an M-series laptop", and that
+//  sentence is how `scan-ascii-4k` shipped with a budget it could not hold.
+//  The runner is 2.3–4.1× slower than the reference laptop on these stages
+//  (measured, 2026-09-02: scan 2.3×, gate-e2e 3.3×, egress 3.2×, redact-clean
+//  4.0×, pii-detect 4.1×), so "3–4× over the laptop" lands at roughly 1× the
+//  CI median — no headroom at all on the only machine that enforces anything.
+//  Every budget below is therefore stated against the WORST CI MEDIAN
+//  OBSERVED, and the laptop figure is published beside it for adopters
+//  without being the basis for anything. See F-29.
 //
 //  These are LATENCY tests only. Correctness of the fast paths (that a skip
 //  is never available to hostile input) is proven in
@@ -41,13 +54,27 @@ import TainlockDetect
 
 // MARK: - The budget table (one place; README's table mirrors this)
 //
-// CALIBRATION. Each budget is an enforced regression tripwire, not the
-// marketing number: medians sit ~3–4× above the measured M-series-laptop
-// median (release build) so a budget failure means a code regression rather
-// than a slower CI runner, and p99 ceilings sit further out to absorb
-// shared-runner scheduler noise. The measured baselines (M-series, release,
-// 2026-07) are recorded per stage below and mirrored in README's
-// performance section; re-run the enforced suite locally to refresh them.
+// CALIBRATION RULE, stated so it can be applied rather than felt: a stage's
+// median budget is at least 2.5× the WORST median that stage has been
+// observed to produce on the CI runner, rounded to a readable number. Each
+// stage below records two baselines — `laptop` (Apple M-series, release,
+// 2026-09-02, for adopters asking what this costs on a device) and `CI` (the
+// worst median across the four recorded macos-26 runs: 2026-08-11 ×3 and
+// 2026-09-02 ×1). Only the CI figure calibrates; the laptop figure informs.
+//
+// Where the family currently sits, worst-CI-median against budget:
+// canonicalize-hostile 2.5×, redact-clean 2.3×, pii-detect 2.5×,
+// redact-untrusted 2.6×, egress-inspect 2.7×, gate-e2e-secrets 2.7×,
+// gate-e2e-allow 2.9×, egress-secrets 3.0×, scan 2.8× (after F-27 and this
+// recalibration). `redact-clean-ascii-4k` at 2.3× and `pii-detect-4k` at 2.5×
+// sit at the bottom of that family and are the two to watch next; both still
+// hold 56–61% margin, so neither is moved here — a budget changed without a
+// reason is a tripwire loosened without a reason.
+//
+// The 2026-09-02 run is the only post-F-27 sample, so the CI figures for the
+// stages that call the canonicalizer's sweep are conservative: they carry a
+// pre-F-27 worst case for a path that is now cheaper. Conservative in the
+// direction that costs discrimination, not safety.
 //
 // The stages split into two cost classes, and the split is the point:
 //  • Tainlock-owned deterministic code (canonicalize, scan, policy, the gate
@@ -66,53 +93,65 @@ import TainlockDetect
 
 enum PerformanceBudget {
     /// Unicode canonicalization, clean ASCII input (the fast path).
-    /// Measured: ~5 µs median.
+    /// Baselines: laptop ~3 µs · CI 8.0 µs (12.5× headroom).
     static let canonicalizeASCII = StageBudget(median: .microseconds(100), p99: .milliseconds(2))
     /// Unicode canonicalization, evasion-dense input (every pass runs).
-    /// Measured: ~0.8 ms median.
+    /// Baselines: laptop ~0.32 ms · CI 1.22 ms (2.5× headroom).
     static let canonicalizeHostile = StageBudget(median: .milliseconds(3), p99: .milliseconds(12))
     /// Injection scan of clean ASCII content — includes the token-split
     /// fragmentation pass, the rot13'd needle set, and the marker-gated
     /// layered-encoding rescan (which decodes nothing on clean content).
-    /// Measured: ~1.2 ms median.
-    static let scanASCII = StageBudget(median: .milliseconds(2), p99: .milliseconds(12))
+    /// Baselines: laptop ~0.63 ms · CI 1.41 ms (2.8× headroom).
+    ///
+    /// RECALIBRATED 2026-09-02, from 2 ms — the one budget in this table that
+    /// was set against a laptop median (1.7× of it) rather than the runner's,
+    /// which left it at 0.93× on CI and made a 3.6% change (F-18) read as a
+    /// hot-path regression. 4 ms is 2.8× the post-F-27 CI median of 1.41 ms;
+    /// that is ONE sample, on a stage whose CI medians have spanned ±26%, so
+    /// the number carries a variance allowance rather than sitting on the
+    /// observation — which is precisely the mistake 2 ms was. F-27 did the
+    /// real work: it removed 29% of this stage's cost, so the fix bought the
+    /// headroom and this number only stops under-stating it.
+    static let scanASCII = StageBudget(median: .milliseconds(4), p99: .milliseconds(12))
     /// Full untrusted redaction (canonicalize + scan + sink strip + full PII
     /// redaction) of a hostile input — NSDataDetector-bound.
-    /// Measured: ~7 ms median.
+    /// Baselines: laptop ~3.8 ms · CI 15.37 ms (2.6× headroom).
     static let redactUntrusted = StageBudget(median: .milliseconds(40), p99: .milliseconds(150))
     /// Full redaction of CLEAN ASCII content — the path a correctly labelled
     /// first-party value now takes too (detection is label-independent; the
     /// trusted-verbatim skip was removed — see FastPathTests). The content-
     /// derived ASCII fast paths keep canonicalization near-free; the residual
     /// cost is the scan plus the PII pass, NSDataDetector-bound.
-    /// Measured: ~4.5 ms median.
+    /// Baselines: laptop ~3.3 ms · CI 13.21 ms (2.3× headroom — the
+    /// tightest in the table after this recalibration; watch it).
     static let redactCleanASCII = StageBudget(median: .milliseconds(30), p99: .milliseconds(100))
     /// Full-kinds PII detection over a PII-dense 4 KB payload —
-    /// NSDataDetector-bound. Measured: ~12 ms median.
+    /// NSDataDetector-bound. Baselines: laptop ~5.9 ms · CI 24.38 ms (2.5×).
     static let piiDetect = StageBudget(median: .milliseconds(60), p99: .milliseconds(150))
     /// One deterministic policy evaluation (strictDefault, trifecta context).
-    /// Measured: ~0.2 µs median.
+    /// Baselines: laptop ~0.2 µs · CI 0.7 µs (71× headroom).
     static let policyDecide = StageBudget(median: .microseconds(50), p99: .milliseconds(1))
     /// Egress inspection, 4 KB ASCII payload, DEFAULT full-PII screen —
-    /// NSDataDetector-bound. Measured: ~6 ms median.
+    /// NSDataDetector-bound. Baselines: laptop ~2.9 ms · CI 11.29 ms (2.7×).
     static let egressInspect = StageBudget(median: .milliseconds(30), p99: .milliseconds(100))
     /// Egress inspection, same payload, secrets-only `kinds` (the documented
     /// latency-sensitive configuration — no NSDataDetector in the path).
-    /// Measured: ~2.5 ms median.
+    /// Baselines: laptop ~0.99 ms · CI 3.30 ms (3.0× headroom).
     static let egressInspectSecretsOnly = StageBudget(median: .milliseconds(10), p99: .milliseconds(40))
     /// The bare gate: budget charge, policy, token mint (SHA-256), both
     /// re-verification passes, audit append — everything `guardAction` adds
-    /// before any content screening. Measured: well under 1 ms median.
+    /// before any content screening. Baselines: laptop ~20 µs · CI 106 µs
+    /// (9.4× headroom; the CI figure swung 37.7→106.4 µs across four runs,
+    /// the widest relative spread in the table).
     static let gateCore = StageBudget(median: .milliseconds(1), p99: .milliseconds(8))
     /// One full `guardAction` allow-path decision with the DEFAULT full-PII
     /// egress screen on a 4 KB payload — NSDataDetector-bound.
-    /// Measured: ~5.5 ms median.
+    /// Baselines: laptop ~2.9 ms · CI 10.33 ms (2.9× headroom).
     static let gateEndToEnd = StageBudget(median: .milliseconds(30), p99: .milliseconds(100))
     /// The headline for latency-sensitive adopters: the full gate with a
     /// secrets-only egress screen — the whole deterministic path, no
-    /// NSDataDetector. Measured: ~2.6 ms median (under a third of a 120 Hz
-    /// frame on the reference laptop); the enforced tripwire leaves CI
-    /// headroom.
+    /// NSDataDetector. Baselines: laptop ~1.03 ms (well under an eighth of a
+    /// 120 Hz frame) · CI 3.66 ms (2.7× headroom).
     static let gateEndToEndSecretsOnly = StageBudget(median: .milliseconds(10), p99: .milliseconds(40))
 }
 
