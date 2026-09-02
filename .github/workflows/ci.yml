@@ -206,7 +206,20 @@ jobs:
       # and nowhere else — so dropping it would leave REGISTER.md D16
       # publishing a control that never runs, which this repo treats as worse
       # than having no control at all.
+      #
+      # `if: !cancelled()` is LOAD-BEARING, not tidiness. A step defaults to
+      # skipping when an earlier step in the job failed, so a budget breach in
+      # the step above used to take this one with it — run 32859179744 failed
+      # `scan-ascii-4k` by 8% and the linearity guard never executed, leaving
+      # REGISTER.md D16 publishing a control that rendered no verdict on the
+      # very commit under suspicion. A latency budget answers "fast enough on
+      # this runner"; this step answers "linear in the ATTACKER's input", which
+      # is the security question of the two. The cheaper guard must never be
+      # able to suppress the load-bearing one. `!cancelled()` rather than
+      # `always()`: an operator cancelling the run means stop, and a cancelled
+      # job must not keep spending a runner on timings nobody will read.
       - name: Enforced benchmarks — worst-case linearity (release)
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           TAINLOCK_BENCHMARK_ENFORCE=1 swift test -c release \
