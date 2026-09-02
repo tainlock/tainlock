@@ -345,8 +345,37 @@ struct RegexWorstCaseTests {
         // Deliberately quadratic and deliberately NOT a regex: the point is
         // the tripwire's discrimination, not any particular engine's
         // backtracking. Sizes are far smaller than the pattern cases — a
-        // quadratic body at 16 KiB would run for minutes, which is exactly
-        // the failure mode being demonstrated.
+        // quadratic REGEX at 16 KiB would run for minutes, which is exactly
+        // the failure mode being demonstrated; this synthetic byte loop is
+        // cheap enough to size for measurement robustness instead.
+        //
+        // AND THAT SIZING IS THE POINT OF THE 4 KiB FLOOR. This self-check
+        // used 1 KiB, where one iteration is ~40 µs and fifteen of them span
+        // well under a millisecond — short enough that a single scheduler
+        // slice on a shared runner moves the MEDIAN, not just the tail. CI run
+        // 33612987922 measured 5.30× and failed, on a machine where the same
+        // build measures 16.28× and where the three previous CI runs measured
+        // 14.73×, 15.42× and 16.47×. The stage had not changed; the small
+        // sample was too short to measure.
+        //
+        // A flaky self-check is worse than none: its whole job is to stop the
+        // fourteen linear-time assertions above from being vacuous, and an
+        // oracle maintainers learn to re-run until it goes green has stopped
+        // being an oracle. So the small sample is now long enough that
+        // scheduling noise is a small fraction of it, and the sample count is
+        // large enough for the median to be robust — while the 4× step and the
+        // shared `growthCeiling` stay exactly as they are, because this check
+        // has to vouch for the SAME ratio, at the SAME step, against the SAME
+        // ceiling the real assertions use. Widening the step to 8× would make
+        // the check comfortably pass and mean nothing: a LINEAR stage grows 8×
+        // over an 8× input, which is the ceiling itself.
+        //
+        // The residual is stated rather than fixed: the discrimination margin
+        // is 16× measured against an 8× ceiling, so a 2× inflation of the
+        // small median still produces a false failure. Sizing reduces that
+        // probability; it does not eliminate it. If this flakes again the
+        // answer is a longer sample, never a looser ceiling — the ceiling is
+        // shared with the assertions this exists to defend.
         func quadraticWork(_ text: String) -> Int {
             let bytes = Array(text.utf8)
             var total = 0
@@ -355,14 +384,14 @@ struct RegexWorstCaseTests {
             }
             return total
         }
-        let small = String(repeating: "a", count: 1 << 10)
-        let large = String(repeating: "a", count: 4 << 10) // 4× the input
+        let small = String(repeating: "a", count: 4 << 10)
+        let large = String(repeating: "a", count: 16 << 10) // 4× the input
         tripwireAccumulator = 0
-        let smallResult = Bench.measure("tripwire.quadratic@1KiB", warmup: 2, iterations: 15) {
+        let smallResult = Bench.measure("tripwire.quadratic@4KiB", warmup: 3, iterations: 40) {
             tripwireAccumulator &+= quadraticWork(small)
             return tripwireAccumulator
         }
-        let largeResult = Bench.measure("tripwire.quadratic@4KiB", warmup: 2, iterations: 15) {
+        let largeResult = Bench.measure("tripwire.quadratic@16KiB", warmup: 3, iterations: 40) {
             tripwireAccumulator &+= quadraticWork(large)
             return tripwireAccumulator
         }

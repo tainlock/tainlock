@@ -114,3 +114,58 @@ sit unexamined through several audits.
 disposition is byte-identical before and after; the security property the gate
 buys — that the marker is read on the SWEPT view, so a zero-width-split blob
 cannot claim the skip — is untouched.
+
+---
+
+## F-28 · MEDIUM · The DoS guard's own self-check was too short to measure, and F-26 is how anyone found out
+
+**Found:** 2026-09-02, in the first CI run after F-26 — the first run in which
+the linearity step executed alongside a failing sibling.
+
+**What was wrong.** `RegexWorstCaseTests` asserts that fourteen compiled-in
+patterns grow no faster than 8× over a 4× input step. Those assertions are
+vacuous unless the ratio they use can be shown to REJECT genuinely super-linear
+work, which is what `growthTripwireDetectsQuadratic` exists to demonstrate: it
+runs a deliberately O(n²) body and requires the measured ratio to exceed the
+same ceiling.
+
+It measured **5.30×** and failed — a quadratic stage that the tripwire did not
+reject. Not a code defect: the body is a plain byte loop that touches no
+Tainlock code, the same build measures **16.28×** locally, and the three
+previous CI runs measured **14.73×, 15.42× and 16.47×**. The stage had not
+changed. The measurement had failed.
+
+The cause is sizing. The check used a 1 KiB small input, where one iteration is
+~40 µs and fifteen of them span well under a millisecond — short enough that a
+single scheduler slice on a shared runner moves the MEDIAN rather than just the
+tail. Inflate the small median ~3× and a 16× ratio reads as 5×.
+
+**Why this is MEDIUM and not a flake to re-run.** A flaky self-check is worse
+than no self-check. Its entire job is to stop fourteen linear-time assertions —
+`REGISTER.md` D16's evidence, the guardrail-as-DoS control — from being
+vacuous. An oracle that maintainers learn to re-run until it goes green has
+stopped being an oracle, which is the precise failure the harness header warns
+about for the p99 ceilings.
+
+**Fix.** Size the samples so scheduling noise is a small fraction of them:
+4 KiB / 16 KiB at 40 iterations instead of 1 KiB / 4 KiB at 15. The 4× step,
+the shared `growthCeiling`, and the median statistic are all deliberately
+unchanged — this check has to vouch for the SAME ratio, at the SAME step,
+against the SAME ceiling the real assertions use. Widening the step to 8× would
+make it pass comfortably and mean nothing: a LINEAR stage grows 8× over an 8×
+input, which is the ceiling itself. Measured after the change: **15.99×**, and
+the suite's wall clock is unchanged at ~28 s because the 16 KiB regex fixtures
+already dominated it.
+
+**Residual, stated rather than fixed.** The discrimination margin is 16×
+measured against an 8× ceiling, so a 2× inflation of the small median still
+produces a false failure. Sizing reduces that probability; it does not
+eliminate it. If it flakes again the answer is a longer sample, never a looser
+ceiling — the ceiling is shared with the assertions this exists to defend.
+
+**What this says about F-26.** This failure was present before F-26 and
+invisible because of it: run 32859179744's budget breach skipped this step
+entirely, so the last verdict anyone had from the DoS guard was from 2026-08-11.
+F-26 was filed as a structural defect on the argument that a suppressed guard
+is worse than the breach that suppresses it. The very next run produced the
+evidence.
