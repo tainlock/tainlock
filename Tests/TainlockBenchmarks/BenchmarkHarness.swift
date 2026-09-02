@@ -33,7 +33,15 @@ struct StageBudget: Sendable {
     /// The regression tripwire: the stage's median must stay under this.
     let median: Duration
     /// The loose tail ceiling: p99 must stay under this. Sized to absorb CI
-    /// scheduler noise (several × the median budget), not to flatter the code.
+    /// scheduler noise, not to flatter the code: the ceilings currently sit at
+    /// 2.5–4× their stage's median budget for nine of the ten millisecond-scale
+    /// stages, 8× for the bare gate (a 1 ms budget against a ~106 µs worst CI
+    /// median), and 20× for the two microsecond stages, where the absolute
+    /// numbers approach clock granularity. Stated as counted ratios rather
+    /// than as "several ×" — a vague multiplier in a calibration
+    /// note is what let `scan-ascii-4k` ship with 0.93× headroom on the runner
+    /// that enforces it (F-29), and the fix for that was to write the ratio
+    /// down where a reader can check it against the table.
     let p99: Duration
 }
 

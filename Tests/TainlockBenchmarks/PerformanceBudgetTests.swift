@@ -150,8 +150,12 @@ enum PerformanceBudget {
     static let gateEndToEnd = StageBudget(median: .milliseconds(30), p99: .milliseconds(100))
     /// The headline for latency-sensitive adopters: the full gate with a
     /// secrets-only egress screen — the whole deterministic path, no
-    /// NSDataDetector. Baselines: laptop ~1.03 ms (well under an eighth of a
-    /// 120 Hz frame) · CI 3.66 ms (2.7× headroom).
+    /// NSDataDetector. Baselines: laptop ~1.03 ms · CI 3.66 ms (2.7× headroom;
+    /// the laptop figure is well under an eighth of a 120 Hz frame).
+    ///
+    /// Keep `laptop … · CI …` on ONE line: `BudgetTableFreshnessTests` reads
+    /// these figures to hold README's table to them, and a baseline split
+    /// across two comment lines is one it cannot find.
     static let gateEndToEndSecretsOnly = StageBudget(median: .milliseconds(10), p99: .milliseconds(40))
 }
 

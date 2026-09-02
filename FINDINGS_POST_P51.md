@@ -242,3 +242,60 @@ the words "catastrophic regression".
 the best available basis and a far better one than a laptop, but it is not a
 distribution. The stages F-27 made cheaper carry a pre-F-27 worst case, which
 is conservative in the direction that costs discrimination rather than safety.
+
+---
+
+## F-30 · LOW · "Several × headroom" was a claim about a ratio nobody had counted, and nothing held the two published copies of these numbers together
+
+**Found:** 2026-09-02, while fixing F-29.
+
+**What was wrong, part one — the claim.** Two calibration notes described the
+budgets' margins with the word "several ×": the budget table's header ("several
+× headroom over an M-series laptop") and `StageBudget.p99`'s docstring ("several
+× the median budget"). Neither number was ever counted. The first was false on
+the machine that enforces it — `scan-ascii-4k` had 0.93× — and the second is
+not one ratio at all: the ceilings sit at 2.5–4× for nine of the ten
+millisecond-scale stages, 8× for the bare gate, and 20× for the two microsecond
+stages. Both now state counted ratios a reader can check against the table, and
+the counting is mechanical (the ratios are derived from the same `StageBudget`
+values the file declares).
+
+**What was wrong, part two — the drift channel.** These numbers live in two
+places: `PerformanceBudget` here and README's performance table, which the
+budget file's own header calls a mirror of "the single source of truth".
+Nothing checked they agreed. F-18 changed the cost of a stage and both
+renderings kept saying what they had said in July; the stale README row and the
+stale `Measured:` comment were still there six weeks later, and it took a red
+build to look.
+
+**Fix — and the boundary is deliberate.** `BudgetTableFreshnessTests` decides
+the narrow half, which is the half that failed:
+
+1. Every `StageBudget` declared in the budget file appears in the README
+   mapping, and every mapping entry names a real one — asserted total in BOTH
+   directions, so a new stage cannot ship without deciding how README publishes
+   it, and a hand-written mapping that stops covering the table fails rather
+   than quietly checking less.
+2. Each stage's README budget cell equals the `StageBudget` this build enforces.
+3. Each stage's README laptop and CI cells equal the `Baselines:` figures
+   recorded in its docstring.
+
+Watched firing before it was trusted: reverting one README budget cell to `2 ms`
+fails the suite; restoring it passes.
+
+**What it cannot decide, stated rather than implied.** This is the same
+boundary `Scripts/check-assurance-citations.py` draws for F-16, for the same
+reason. It cannot tell whether a recorded baseline is TRUE — two renderings can
+agree and both be stale; only a measurement decides that, and the measurement
+is the `performance-budget` job, whose `[bench]` lines are the record. Nor can
+it judge prose: turning "several × headroom" into a ratio would need a
+natural-language matcher fabricating verdicts about a security control's
+calibration, which is the tooling equivalent of asking a model for a security
+decision. The residue is a human obligation and is written at the site: when
+you change a budget, re-measure on CI and record what the runner said.
+
+**Why it lives in `TainlockBenchmarks` and not in `Scripts/`.** It needs the
+`StageBudget` values this build actually enforces, not a parse of them, which
+halves the parsing surface. It runs on every `swift test` — not only in the
+enforced job — so it gates every change rather than only the ones that reach
+the performance runner.
