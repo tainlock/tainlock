@@ -83,6 +83,12 @@ NON_HOST_CONDITIONS = (
     "os(tvOS)",
     "os(visionOS)",
     "canImport(_CoreSpotlight_FoundationModels)",
+    # ANY module-version gate (`canImport(M, _version: x.y)`). The token is the
+    # generic spelling on purpose: a versioned gate exists precisely because
+    # some SDKs fail it, and the host lane's pinned SDK is the likeliest to.
+    # GuardedLanguageModel's P52-F2 arms are gated on FoundationModels 2.1.14
+    # (the 27.2 SDK), which no 26.x host and no 27.0-beta lane satisfies.
+    "_version:",
 )
 
 # A compiler directive only counts at the start of a line. `"#if os(iOS)"`
@@ -137,6 +143,13 @@ LANES = {
 
 # Verdicts that are not a lane. Each must carry a reason a reader can weigh.
 UNCOVERED_REASONS = {
+    "sdk-27.2-no-lane-yet": (
+        "the arms that render SDK 27.2's typed data payloads (P52-F2) compile "
+        "only against FoundationModels 2.1.14, the 27.2 SDK; the only 27 lane "
+        "is pinned to 27.0 beta 4 (2.0.6x), where they compile away. Verified "
+        "by named local toolchain only (Xcode 27.2, build 27B52) until a lane "
+        "on a released Xcode 27 exists — P53 Item 5 is that lane"
+    ),
     "display-string-only": (
         "the branch produces a display string for the empirical annex's "
         "environment record and reaches no decision, no persisted format, and "
@@ -180,11 +193,13 @@ COVERAGE = {
         "os(iOS)": "decorator-sdk27",
         "os(visionOS)": "decorator-sdk27",
         "canImport(_CoreSpotlight_FoundationModels)": "decorator-sdk27",
+        "_version:": "documented:sdk-27.2-no-lane-yet",
     },
     "Tests/TainlockFMTests/GuardedLanguageModelTests.swift": {
         "os(iOS)": "decorator-sdk27",
         "os(visionOS)": "decorator-sdk27",
         "canImport(_CoreSpotlight_FoundationModels)": "decorator-sdk27",
+        "_version:": "documented:sdk-27.2-no-lane-yet",
     },
 }
 
@@ -402,6 +417,9 @@ def self_test():
     expect("the SDK-27 overlay is",
            sites_in("#if canImport(_CoreSpotlight_FoundationModels)\n")
            == {"canImport(_CoreSpotlight_FoundationModels)"})
+    expect("a module-version gate is, whatever module or version it names",
+           sites_in("#if canImport(FoundationModels, _version: 2.1.14)\n") == {"_version:"}
+           and sites_in("    #elseif canImport(AppIntents, _version: 9)\n") == {"_version:"})
 
     # ci.yml parsing.
     workflow = (

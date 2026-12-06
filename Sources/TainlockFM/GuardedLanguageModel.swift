@@ -42,9 +42,11 @@
 //
 
 #if canImport(FoundationModels) && canImport(_CoreSpotlight_FoundationModels) && (os(iOS) || os(macOS) || os(visionOS))
+import Foundation
 import FoundationModels
 import Tainlock
 import TainlockDetect
+import UniformTypeIdentifiers
 
 // MARK: - The decorator
 
@@ -193,9 +195,23 @@ extension GuardedModelRequestContext {
     /// leaves the device with the request.
     ///
     /// Segments with no faithful text form fail toward EVIDENCE, never
-    /// silence: attachments count as unscannable, and so does every entry
-    /// or segment kind this switch does not name — carried by the
-    /// `@unknown default` arms, counted, never skipped.
+    /// silence: image attachments count as unscannable, and so does every
+    /// entry, segment, or attachment kind these switches do not name —
+    /// carried by the `@unknown default` arms, counted, never skipped.
+    ///
+    /// SDK 27.2's typed data payloads — `Entry.data` and `Attachment.data`
+    /// (P52-F2) — are named explicitly: a textual payload (declared
+    /// `public.text` AND valid UTF-8) is rendered as a segment and scanned
+    /// exactly like any other; anything else counts as unscannable. Those
+    /// two cases exist only from 27.2, so their arms are compiled only when
+    /// `canImport(FoundationModels, _version: 2.1.14)` — the module version
+    /// the 27.2 SDK ships on every platform (beta 4 of 27.0 ships 2.0.6x,
+    /// 26.5 ships 1.5.2; verified on those three SDKs, 2026-12-06). On an
+    /// SDK below that version the arms compile away and a data payload, if
+    /// that SDK has one, reaches `@unknown default` and is counted: the
+    /// gate can only err toward the weaker DETECTION, never toward a build
+    /// break or a silent skip. 27.0 GA and 27.1 SDKs were not available to
+    /// verify against.
     ///
     /// The switch names ONLY cases present in every SDK it builds against.
     /// Beta 4 of SDK 27.0 shipped `Segment.custom`; the 27.2 SDK does not
@@ -208,6 +224,33 @@ extension GuardedModelRequestContext {
         var texts: [String] = []
         var unscannable = 0
 
+        /// A typed data payload: rendered and scanned when textual, counted
+        /// when not — see `textualDataContent(contentType:content:)`.
+        func renderData(contentType: UTType, content: Data) {
+            if let text = Self.textualDataContent(contentType: contentType, content: content) {
+                texts.append(text)
+            } else {
+                unscannable += 1
+            }
+        }
+
+        func render(_ attachment: Transcript.Attachment) {
+            switch attachment {
+            case .image:
+                unscannable += 1
+            #if canImport(FoundationModels, _version: 2.1.14)
+            case .data(let data):
+                if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) {
+                    renderData(contentType: data.contentType, content: data.content)
+                } else {
+                    unscannable += 1
+                }
+            #endif
+            @unknown default:
+                unscannable += 1
+            }
+        }
+
         func render(_ segments: [Transcript.Segment]) {
             for segment in segments {
                 switch segment {
@@ -215,8 +258,8 @@ extension GuardedModelRequestContext {
                     texts.append(text.content)
                 case .structure(let structure):
                     texts.append(structure.content.jsonString)
-                case .attachment:
-                    unscannable += 1
+                case .attachment(let attachment):
+                    render(attachment.content)
                 @unknown default:
                     unscannable += 1
                 }
@@ -239,6 +282,14 @@ extension GuardedModelRequestContext {
                 for call in calls {
                     texts.append("\(call.toolName)(\(call.arguments.jsonString))")
                 }
+            #if canImport(FoundationModels, _version: 2.1.14)
+            case .data(let data):
+                if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) {
+                    renderData(contentType: data.contentType, content: data.content)
+                } else {
+                    unscannable += 1
+                }
+            #endif
             @unknown default:
                 unscannable += 1
             }

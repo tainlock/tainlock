@@ -36,6 +36,7 @@
 import Foundation
 import CryptoKit
 import Tainlock
+import UniformTypeIdentifiers
 
 // MARK: - Destination of the wrapped model
 
@@ -102,8 +103,10 @@ public protocol ModelDestinationDeclaring {
 /// exposes it: the transcript's text segments, the enabled tools' rendered
 /// definitions (name, description, schema text — model-visible text that
 /// leaves the device with the request), and a COUNT of segments the
-/// rendering could not read as text (attachments). The count exists so
-/// unscannable content is evidence, never silence.
+/// rendering could not read as text (image attachments, non-textual data
+/// payloads, unknown kinds). The count exists so unscannable content is
+/// evidence, never silence. Textual data payloads (SDK 27.2) are rendered
+/// INTO ``transcriptSegments`` — see ``textualDataContent(contentType:content:)``.
 ///
 /// **Does not contain** the request's `generationOptions` or `metadata`:
 /// the seam exposes them, but they are host/SDK-authored configuration, not
@@ -113,7 +116,8 @@ public struct GuardedModelRequestContext: Sendable {
     public var transcriptSegments: [String]
     /// Rendered definition text of every enabled tool.
     public var toolDefinitionTexts: [String]
-    /// Segments (attachments, unknown kinds) the rendering could not read.
+    /// Segments (image attachments, non-textual data, unknown kinds) the
+    /// rendering could not read.
     public var unscannableSegmentCount: Int
 
     public init(
@@ -125,6 +129,36 @@ public struct GuardedModelRequestContext: Sendable {
         self.toolDefinitionTexts = toolDefinitionTexts
         // A negative count cannot mean anything; clamp rather than trap.
         self.unscannableSegmentCount = max(0, unscannableSegmentCount)
+    }
+
+    /// The text of a typed data payload (the SDK 27.2 `Transcript.DataEntry`
+    /// and `Transcript.DataAttachment` carry a declared `UTType` and raw
+    /// bytes), or `nil` when the payload must count as UNSCANNABLE.
+    ///
+    /// Textual means BOTH: the declared type conforms to `public.text`, AND
+    /// the bytes decode as UTF-8. Neither alone suffices. A declared text
+    /// type whose bytes do not decode (UTF-16 text, a mislabelled binary, a
+    /// truncated sequence) is unscannable — never skipped, never decoded
+    /// with replacement characters, because a lossy decode is text the model
+    /// never saw and the scan would be judging the wrong thing. Bytes that
+    /// happen to decode under a non-text type stay unscannable too: the
+    /// declared type is what the receiving model is told, and guessing
+    /// past it is how a renderer and a model end up reading different
+    /// content.
+    ///
+    /// **Guarantees:** a non-`nil` result is exactly the payload's bytes as
+    /// UTF-8 text, and it is scanned like every other segment — the caller
+    /// appends it to ``transcriptSegments``, so it rides the per-segment
+    /// ledger, the label-independent `ModelSessionTaint` scan (bounded by
+    /// `ScanInputBudget`, the overflow itself a signal), and for a server
+    /// destination the joined egress screen.
+    /// **Does not guarantee:** that a model interprets the text the way the
+    /// scan does (formats such as RTF or HTML are scanned as their raw
+    /// markup); anything about the payload's `metadata`, which is not
+    /// rendered.
+    static func textualDataContent(contentType: UTType, content: Data) -> String? {
+        guard contentType.conforms(to: .text) else { return nil }
+        return String(data: content, encoding: .utf8)
     }
 }
 

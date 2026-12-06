@@ -205,6 +205,19 @@ suite (`GuardedModelBoundaryTests` M1) pins that a wrapped call reaches the
   the transcript *and* every enabled tool's description and schema text —
   model-visible text that leaves the device — so a secret smuggled into a
   tool definition is caught exactly like transcript content.
+- **Typed data payloads are scanned when they are text (SDK 27.2).** 27.2
+  adds `Transcript.Entry.data` and `Transcript.Attachment.data`, each a
+  declared `UTType` plus raw bytes. A payload whose declared type conforms to
+  `public.text` AND whose bytes decode as UTF-8 is rendered as a segment and
+  scanned like any other — per-segment, label-independent, bounded by
+  `ScanInputBudget` — so a `text/plain` entry carrying an injection marker
+  reaches the session ratchet on-device and the egress screen off-device
+  (P52-F2; `GuardedLanguageModelTests`, `GuardedModelBoundaryTests` M13).
+  Every other payload — a non-text type, or declared text that does not
+  decode — counts as unscannable, never decoded lossily and never sniffed
+  past its declared type. The arms exist only when the SDK ships
+  FoundationModels 2.1.14 (27.2); on an older 27 SDK they compile away and
+  a data payload, if that SDK has one, is counted by `@unknown default`.
 - **Prewarm fails closed off-device.** A prewarm carries the transcript and
   the SDK hook is synchronous and non-throwing, so it cannot be gated; for
   any server or unknown destination it is dropped, trading warm-start
@@ -226,6 +239,15 @@ swiftinterface; pinned by test so it can never silently look closed):
   receives the full request value; nothing forces it to limit itself to the
   screened content. Wrapping a provider is **not** an endorsement of its
   data handling — the gate bounds what an *honest* executor receives.
+- **Unreadable content on the ON-DEVICE path leaves no trace.** Image
+  attachments, non-textual data payloads, and unknown entry kinds are
+  counted, but the count is consulted only on the server path (where it is
+  private-data evidence). On-device it plays no part, so content the
+  renderer cannot read raises no signal in `ModelSessionTaint`. This
+  predates 27.2 (image attachments were already here under beta 4); whether
+  to change what an on-device session's exposure means for it is an open
+  maintainer decision (P53 Item 2b), not a closed one.
+- **A data payload's `metadata`** is not rendered.
 - **`generationOptions` and request `metadata`** (SDK/host configuration,
   not session content), and anything below the wrapped executor.
 - **The coarse `ToolCallingMode` kill-switch is not the per-call gate.**
@@ -238,8 +260,8 @@ swiftinterface; pinned by test so it can never silently look closed):
 decorator's *decisions* live in `GuardedModelBoundary`, which carries no
 compilation gate and is built and tested by every CI job on the pinned macOS
 toolchain. The *glue* — `Sources/TainlockFM/GuardedLanguageModel.swift` and
-`Tests/TainlockFMTests/GuardedLanguageModelTests.swift`, 268 lines plus their
-suite — is gated on `canImport(_CoreSpotlight_FoundationModels)`, which is
+`Tests/TainlockFMTests/GuardedLanguageModelTests.swift` and their suite — is
+gated on `canImport(_CoreSpotlight_FoundationModels)`, which is
 false under Xcode 26.x, so only an Xcode 27 toolchain compiles it. Two
 consequences a reader should hold:
 
