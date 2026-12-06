@@ -193,11 +193,17 @@ extension GuardedModelRequestContext {
     /// leaves the device with the request.
     ///
     /// Segments with no faithful text form fail toward EVIDENCE, never
-    /// silence: attachments count as unscannable; a custom segment's
-    /// `description` is scanned as a best effort AND the segment still
-    /// counts as unscannable, because nothing guarantees its description
-    /// equals its model-visible form; unknown future entry or segment
-    /// kinds count as unscannable too.
+    /// silence: attachments count as unscannable, and so does every entry
+    /// or segment kind this switch does not name — carried by the
+    /// `@unknown default` arms, counted, never skipped.
+    ///
+    /// The switch names ONLY cases present in every SDK it builds against.
+    /// Beta 4 of SDK 27.0 shipped `Segment.custom`; the 27.2 SDK does not
+    /// (P52-F1 — naming it was a hard compile error for every adopter on a
+    /// released Xcode 27). It is deliberately not named here, so the file
+    /// compiles whether or not the SDK in use declares it; where it still
+    /// exists it reaches the `@unknown default` arm and counts as
+    /// unscannable.
     init(request: LanguageModelExecutorGenerationRequest) {
         var texts: [String] = []
         var unscannable = 0
@@ -210,9 +216,6 @@ extension GuardedModelRequestContext {
                 case .structure(let structure):
                     texts.append(structure.content.jsonString)
                 case .attachment:
-                    unscannable += 1
-                case .custom(let custom):
-                    texts.append(String(describing: custom))
                     unscannable += 1
                 @unknown default:
                     unscannable += 1

@@ -237,6 +237,52 @@ struct GuardedLanguageModelTests {
         #expect(context.transcriptSegments.contains("describe this"))
     }
 
+    /// P52-F1 regression. The 27.2 SDK declares exactly three `Segment`
+    /// cases — `text`, `structure`, `attachment` (beta 4's `custom` is
+    /// gone; naming it was a hard compile error on every released Xcode
+    /// 27). This drives every one of them, in every segment-bearing entry
+    /// kind, through the renderer. That this file COMPILES on 27.2 is half
+    /// the pin; the case list itself is pinned by the drift check, which
+    /// is what goes red when Apple adds or removes a case.
+    @Test("Request rendering: every Segment case the 27.2 SDK declares, in every segment-bearing entry")
+    func renderingCoversEverySegmentCase() throws {
+        guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
+        func segments(_ tag: String) -> [Transcript.Segment] {
+            [
+                .text(.init(content: "text-\(tag)")),
+                .structure(.init(
+                    schemaName: "Note",
+                    content: GeneratedContent(properties: ["body": "structure-\(tag)"]))),
+                .attachment(.init(content: .image(Transcript.ImageAttachment(
+                    imageURL: URL(fileURLWithPath: "/nonexistent-\(tag).jpg"))))),
+            ]
+        }
+        let transcript = Transcript(entries: [
+            .instructions(Transcript.Instructions(
+                segments: segments("instructions"), toolDefinitions: [])),
+            .prompt(Transcript.Prompt(segments: segments("prompt"))),
+            .reasoning(Transcript.Reasoning(segments: segments("reasoning"))),
+            .toolOutput(Transcript.ToolOutput(
+                id: "out-1", toolName: "notes", segments: segments("toolOutput"))),
+            .response(Transcript.Response(segments: segments("response"))),
+        ])
+        let request = LanguageModelExecutorGenerationRequest(
+            id: UUID(), transcript: transcript, enabledTools: [],
+            generationOptions: GenerationOptions(),
+            contextOptions: ContextOptions(), metadata: [:])
+
+        let context = GuardedModelRequestContext(request: request)
+        let tags = ["instructions", "prompt", "reasoning", "toolOutput", "response"]
+        for tag in tags {
+            #expect(context.transcriptSegments.contains("text-\(tag)"),
+                    "the text segment of \(tag) must reach the screen")
+            #expect(context.transcriptSegments.contains { $0.contains("structure-\(tag)") },
+                    "the structured segment of \(tag) must reach the screen")
+        }
+        #expect(context.unscannableSegmentCount == tags.count,
+                "each entry's attachment segment counts as unscannable evidence — one per entry")
+    }
+
     @Test("The posture mapping is total over the two-case vocabulary and cannot express .required")
     func postureMappingIsTotal() throws {
         guard #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) else { return }
