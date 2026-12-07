@@ -239,14 +239,19 @@ swiftinterface; pinned by test so it can never silently look closed):
   receives the full request value; nothing forces it to limit itself to the
   screened content. Wrapping a provider is **not** an endorsement of its
   data handling — the gate bounds what an *honest* executor receives.
-- **Unreadable content on the ON-DEVICE path leaves no trace.** Image
-  attachments, non-textual data payloads, and unknown entry kinds are
-  counted, but the count is consulted only on the server path (where it is
-  private-data evidence). On-device it plays no part, so content the
-  renderer cannot read raises no signal in `ModelSessionTaint`. This
-  predates 27.2 (image attachments were already here under beta 4); whether
-  to change what an on-device session's exposure means for it is an open
-  maintainer decision (P53 Item 2b), not a closed one.
+- **Unreadable content on the ON-DEVICE path is recorded, never
+  scanned or escalated.** Image attachments, non-textual data payloads,
+  and unknown entry kinds are counted. On the server path the count is
+  private-data evidence. On-device it is written to the session's
+  `exposureLog` as an `unscannable-content` event whenever it CHANGES
+  (`GuardedModelBoundaryTests` M14). It changes nothing else: no signal,
+  no exposure change, no generation advance. So an auditor can see that the
+  model read something the screen could not, but **nothing the screen could
+  not read can constrain what the model may do afterwards**. That was a
+  deliberate choice (P53 Item 2b). Ratcheting exposure on every image would
+  have put a confirmation in front of every external action in any session
+  holding a photo. The log is bounded (256 entries, oldest shed and
+  counted), which is why the event is written on change and not per turn.
 - **A data payload's `metadata`** is not rendered.
 - **`generationOptions` and request `metadata`** (SDK/host configuration,
   not session content), and anything below the wrapped executor.

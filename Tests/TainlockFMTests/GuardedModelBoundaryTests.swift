@@ -71,6 +71,13 @@
 //        stay unscannable (never sniffed past the declaration). The glue
 //        that routes the SDK cases here is pinned in
 //        GuardedLanguageModelTests, gated on the 27.2 SDK.
+//    M14 ON-DEVICE unscannable content leaves a trace (P53 Item 2b, option
+//        2): a change in the unscannable count is recorded as a session
+//        EVENT — on change only, so a long-lived attachment costs one log
+//        line, not one per turn — and exposure, both signal sets, and the
+//        exposure generation stay byte-identical to a session that saw the
+//        same text with nothing unreadable. Detection was never claimed for
+//        what the screen cannot read; this makes its absence auditable.
 //
 
 import Foundation
@@ -676,6 +683,44 @@ struct GuardedModelBoundaryTests {
         try await boundary.screenAndForward(context([benignSegment])) { await spy.run() }
         #expect(await spy.runs == 1, "the boundary must not manufacture friction on the clean path")
         #expect(await host.confirmationSummaries.isEmpty)
+    }
+
+    // MARK: - M14: on-device unscannable content is logged, never escalated
+
+    @Test("M14: an on-device unscannable count is logged on change only, and changes no taint")
+    func onDeviceUnscannableIsLoggedNotEscalated() async throws {
+        let logged = ModelSessionTaint(label: "m14-logged", floor: .trusted)
+        let control = ModelSessionTaint(label: "m14-control", floor: .trusted)
+        let withAttachments = makeBoundary(destination: .onDevice, session: logged)
+        let without = makeBoundary(destination: .onDevice, session: control)
+
+        // One growing conversation; the unscannable count over five turns:
+        // appears, persists, persists, leaves, two arrive. Three CHANGES.
+        let counts = [1, 1, 1, 0, 2]
+        var segments: [String] = []
+        for (turn, count) in counts.enumerated() {
+            segments.append("turn \(turn): \(benignSegment)")
+            try await withAttachments.screenAndForward(
+                context(segments, attachments: count)) {}
+            try await without.screenAndForward(context(segments)) {}
+        }
+
+        let lines = await logged.exposureLog.filter { $0.hasPrefix("unscannable-content") }
+        #expect(lines.count == 3, "one line per CHANGE (0→1, 1→0, 0→2), none for repeats: \(lines)")
+        #expect(lines.first?.contains("1 segment(s)") == true && lines.first?.contains("was 0") == true)
+        #expect(lines.last?.contains("2 segment(s)") == true && lines.last?.contains("was 0") == true)
+        #expect(await control.exposureLog.allSatisfy { !$0.hasPrefix("unscannable-content") },
+                "nothing unreadable, nothing logged")
+
+        // The event is a log line and nothing else: taint state matches the
+        // control session exactly.
+        let a = await logged.snapshot()
+        let b = await control.snapshot()
+        #expect(a.exposure == b.exposure)
+        #expect(a.signals == b.signals)
+        #expect(a.injectionSignals == b.injectionSignals)
+        #expect(logged.exposureGeneration.current == control.exposureGeneration.current,
+                "recording the count must not advance the exposure generation")
     }
 
     // MARK: - M13: typed data payloads

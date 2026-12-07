@@ -202,6 +202,7 @@ actor TranscriptScanLedger {
     private var order: [Data] = []
     private var previousSegmentCount = 0
     private var everAdmitted = false
+    private var previousUnscannableCount = 0
 
     /// The subset of `segments` not yet scanned, remembered as scanned.
     /// Duplicate text within one batch is admitted once.
@@ -233,6 +234,20 @@ actor TranscriptScanLedger {
         previousSegmentCount = segments.count
         everAdmitted = true
         return Admission(fresh: fresh, rewriteObserved: rewriteObserved)
+    }
+
+    /// The previous request's unscannable count, when `count` differs from
+    /// it — `nil` when it is unchanged. The on-device path logs a CHANGE,
+    /// not every request: content the renderer cannot read (an image
+    /// attachment) stays in the transcript for the rest of the session, and
+    /// one line per turn would flood the session's bounded log and shed
+    /// the entries an auditor needs. A change in either direction is
+    /// logged — a drop means unreadable content left the context, which is
+    /// as much a part of the record as its arrival.
+    func unscannableCountChange(to count: Int) -> Int? {
+        let previous = previousUnscannableCount
+        previousUnscannableCount = count
+        return count == previous ? nil : previous
     }
 }
 
@@ -341,7 +356,25 @@ public struct GuardedModelBoundary: Sendable {
         switch destination {
         case .onDevice:
             // Not an egress crossing: no gate, no sheet, no audit event.
-            // The scan above is the whole job.
+            // The scan above is the whole job — except for what it could
+            // not read. Content the renderer cannot read (image
+            // attachments, non-textual data, unknown kinds) raises no
+            // signal, and on this path it is NOT private-data evidence
+            // either, so without this line it would leave no trace at all.
+            // Recorded as a session EVENT only (P53 Item 2b, option 2):
+            // exposure, both signal sets, and the exposure generation are
+            // untouched — `noteSessionEvent` cannot reach them — so a
+            // session's exposure still means what it meant. Logged on
+            // CHANGE, so a long-lived attachment costs one line, not one per
+            // turn of a bounded log.
+            if let previous = await ledger.unscannableCountChange(
+                to: context.unscannableSegmentCount) {
+                await session.noteSessionEvent(
+                    "unscannable-content (guarded-model boundary, on-device): "
+                        + "\(context.unscannableSegmentCount) segment(s) the screen could "
+                        + "not read (was \(previous)) — not scanned, not evidence on this "
+                        + "path; exposure unchanged")
+            }
             return try await forward()
 
         case .server(let server):
