@@ -1,0 +1,95 @@
+name: SDK 27.0 / 27.1 probe (manual)
+
+# A ONE-OFF evidence run, started by hand (P53 Item 5, option D). It never runs
+# on push or pull request, it gates nothing, and the release-toolchain guard
+# deliberately does not read it: it selects Xcode builds that are NOT the pins.
+#
+# Why it exists. Only two Xcode 27 builds were available locally when P52/P53
+# ran: 27.0 beta 4 and 27.2. Two questions about the builds in between could
+# not be answered there, and the `xcode-27` runner image carries both 27.0 GA
+# (27A266a) and 27.1 (27A9275):
+#
+#   1. Did `Transcript.Segment.custom` survive into 27.0 GA or 27.1? If it was
+#      already gone in 27.0 GA, TainlockFM failed to build on every released
+#      Xcode 27 before P53 Item 1 (P52-F1's open question).
+#   2. Does the `canImport(FoundationModels, _version: 2.1.14)` gate stay
+#      CLOSED on those SDKs, and does the package compile there with the
+#      data-payload arms compiled away (P52-F2's stated, unverified claim)?
+#
+# Each run records the toolchain, both gate states, the FoundationModels
+# module version, the three Transcript case lists as the SDK declares them,
+# the drift check's verdicts, and whether `swift build --build-tests`
+# succeeds. A build failure fails its leg. Results go to the job summary.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe Xcode ${{ matrix.xcode }}
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        xcode: ['27.0', '27.1']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode ${{ matrix.xcode }}
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: ${{ matrix.xcode }}
+
+      - name: Toolchain, gates, and the SDK's Transcript case lists
+        run: |
+          set -euo pipefail
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          iface="$(ls "${sdk}"/System/Library/Frameworks/FoundationModels.framework/Modules/FoundationModels.swiftmodule/arm64e-apple-ios.swiftinterface)"
+          {
+            echo "### Xcode ${{ matrix.xcode }}"
+            echo '```'
+            xcodebuild -version
+            Scripts/check-sdk27-gates.sh --report
+            echo "FoundationModels $(head -5 "${iface}" | grep -o 'user-module-version [0-9.]*')"
+            for enum in Entry Segment Attachment; do
+              echo "--- Transcript.${enum} (first declaration in the iOS interface)"
+              awk -v e="${enum}" '
+                $0 ~ ("public enum " e " : ") { on = 1; next }
+                on && /^  }/ { exit }
+                on && /^    case / { sub(/^    /, ""); print }
+              ' "${iface}"
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Drift check against this SDK (verdicts are recorded, not gated)
+        run: |
+          set -uo pipefail
+          python3 Scripts/check-platform-assumptions.py | tee "${RUNNER_TEMP}/drift.txt"
+          {
+            echo '```'
+            grep -E "^\s+\[|claims:" "${RUNNER_TEMP}/drift.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # NOT warnings-as-errors: on an SDK that still declares a case the
+      # renderer does not name, the compiler warns that the switch is not
+      # exhaustive, and that warning is the evidence this run exists to record.
+      # Whether the package COMPILES is the question; the warnings are listed.
+      - name: Build (including test targets) on this SDK
+        run: |
+          set -uo pipefail
+          swift build --build-tests 2>&1 | tee "${RUNNER_TEMP}/build.txt"
+          status=${PIPESTATUS[0]}
+          {
+            echo "swift build --build-tests: exit ${status}"
+            echo '```'
+            grep -E "(warning|error):" "${RUNNER_TEMP}/build.txt" | grep -o "Sources/.*\|Tests/.*" | sort -u | head -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "${status}"

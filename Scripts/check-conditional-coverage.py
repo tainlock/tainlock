@@ -39,13 +39,21 @@ The invariants, each proven by --self-test before the real check runs in CI:
   6. `#if` inside a string literal or a comment is NOT a site (the scan keys
      on a directive at the start of a line), so test data that quotes Swift
      source cannot manufacture a phantom coverage requirement.
+  7. An SDK-GATED site (`SDK_GATED_TOKENS`) must map to a lane that is
+     BLOCKING (its ci.yml job is not `continue-on-error`) and pinned to a
+     RELEASED toolchain. P52-F4 is the reason: the only lane that compiled
+     the SDK-27 decorator was a non-blocking lane pinned to a beta, so when
+     the released SDK broke the build, CI said "NOT VERIFIED" — the same
+     words as a runner outage — and main stayed green. Coverage by a lane
+     that cannot fail the run, or that only ever sees a beta, is not
+     coverage of what adopters build with.
 
 `--verify-toolchain LANE` is the in-job half of invariant 4: run inside the
 lane's own job, it compares the toolchain that ACTUALLY resolved against the
 pin recorded here and fails on any difference. Invariant 4 checks what the
-workflow ASKS for; this checks what the runner GAVE. The `decorator-sdk27`
-lane rides a preview runner image whose contents GitHub may change without
-notice, so asking is not the same as receiving.
+workflow ASKS for; this checks what the runner GAVE. The `xcode27` lane's
+image carries several Xcode 27 builds (and defaults to one that is NOT the
+pin), so asking is not the same as receiving.
 
 Honest limits, stated rather than implied:
 
@@ -59,7 +67,7 @@ Honest limits, stated rather than implied:
 Usage:
   Scripts/check-conditional-coverage.py                    # check this checkout
   Scripts/check-conditional-coverage.py --self-test        # prove the guard fires
-  Scripts/check-conditional-coverage.py --verify-toolchain decorator-sdk27
+  Scripts/check-conditional-coverage.py --verify-toolchain xcode27
 """
 
 import argparse
@@ -77,6 +85,14 @@ from pathlib import Path
 # is the _CoreSpotlight_FoundationModels overlay (see GuardedLanguageModel's
 # file header for why that overlay and not the plain framework).
 # ---------------------------------------------------------------------------
+# The subset that gates on an SDK rather than a platform slice: building for a
+# different destination on the pinned host Xcode leaves these compiled to
+# nothing, so only a lane on a NEWER toolchain covers them (invariant 7).
+SDK_GATED_TOKENS = (
+    "canImport(_CoreSpotlight_FoundationModels)",
+    "_version:",
+)
+
 NON_HOST_CONDITIONS = (
     "os(iOS)",
     "os(watchOS)",
@@ -111,13 +127,16 @@ class Lane:
     """A named build lane: a CI job plus the toolchain it is pinned to."""
 
     def __init__(self, job, runner, xcode_version=None, xcode_build=None,
-                 covers="", preview=False):
+                 covers="", released=False):
         self.job = job
         self.runner = runner
         self.xcode_version = xcode_version   # what ci.yml asks setup-xcode for
         self.xcode_build = xcode_build       # what the runner must actually give
         self.covers = covers
-        self.preview = preview
+        # A DECLARATION, checked by review rather than derivable from a build
+        # string (27.0 GA is 27A266a — a trailing letter does not mean beta).
+        # The pinned build it names is asserted in-job by --verify-toolchain.
+        self.released = released
 
 
 # ---------------------------------------------------------------------------
@@ -131,25 +150,23 @@ LANES = {
         xcode_version="26.4.1",
         covers="builds every target for the iOS Simulator slice (compile only, "
                "no test execution: the suites run on the host lane)",
+        released=True,
     ),
-    "decorator-sdk27": Lane(
-        job="decorator-sdk27",
+    "xcode27": Lane(
+        job="build-test-xcode27",
         runner="xcode-27",
-        xcode_build="27A5228h",
-        covers="builds AND tests the SDK-27-gated model-slot decorator",
-        preview=True,
+        xcode_version="27.2",
+        xcode_build="27B52",
+        covers="BLOCKING: builds every target warnings-as-errors and runs the "
+               "full suite on the released 27.2 SDK (macOS host), plus the "
+               "iOS-Simulator slice build — every SDK-27-gated file, the 27.2 "
+               "data-payload arms included",
+        released=True,
     ),
 }
 
 # Verdicts that are not a lane. Each must carry a reason a reader can weigh.
 UNCOVERED_REASONS = {
-    "sdk-27.2-no-lane-yet": (
-        "the arms that render SDK 27.2's typed data payloads (P52-F2) compile "
-        "only against FoundationModels 2.1.14, the 27.2 SDK; the only 27 lane "
-        "is pinned to 27.0 beta 4 (2.0.6x), where they compile away. Verified "
-        "by named local toolchain only (Xcode 27.2, build 27B52) until a lane "
-        "on a released Xcode 27 exists — P53 Item 5 is that lane"
-    ),
     "display-string-only": (
         "the branch produces a display string for the empirical annex's "
         "environment record and reaches no decision, no persisted format, and "
@@ -190,19 +207,19 @@ COVERAGE = {
         "os(watchOS)": "documented:display-string-only",
     },
     "Sources/TainlockEvalCore/FoundationModelResponder.swift": {
-        "canImport(_CoreSpotlight_FoundationModels)": "decorator-sdk27",
+        "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
     },
     "Sources/TainlockFM/GuardedLanguageModel.swift": {
-        "os(iOS)": "decorator-sdk27",
-        "os(visionOS)": "decorator-sdk27",
-        "canImport(_CoreSpotlight_FoundationModels)": "decorator-sdk27",
-        "_version:": "documented:sdk-27.2-no-lane-yet",
+        "os(iOS)": "xcode27",
+        "os(visionOS)": "xcode27",
+        "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
+        "_version:": "xcode27",
     },
     "Tests/TainlockFMTests/GuardedLanguageModelTests.swift": {
-        "os(iOS)": "decorator-sdk27",
-        "os(visionOS)": "decorator-sdk27",
-        "canImport(_CoreSpotlight_FoundationModels)": "decorator-sdk27",
-        "_version:": "documented:sdk-27.2-no-lane-yet",
+        "os(iOS)": "xcode27",
+        "os(visionOS)": "xcode27",
+        "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
+        "_version:": "xcode27",
     },
 }
 
@@ -259,13 +276,17 @@ def ci_jobs(workflow_text: str):
         job = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
         if job:
             current = job.group(1)
-            jobs[current] = {"runs-on": None, "xcode-version": None}
+            jobs[current] = {"runs-on": None, "xcode-version": None,
+                             "continue-on-error": False}
             continue
         if current is None:
             continue
         runs_on = re.match(r"^    runs-on:\s*(\S+)\s*$", line)
         if runs_on:
             jobs[current]["runs-on"] = runs_on.group(1).strip("'\"")
+        if re.match(r"^    continue-on-error:\s*true\s*$", line):
+            jobs[current]["continue-on-error"] = True
+            continue
         xcode = re.match(r"^\s+xcode-version:\s*(\S+)\s*$", line)
         if xcode and jobs[current]["xcode-version"] is None:
             jobs[current]["xcode-version"] = xcode.group(1).strip("'\"")
@@ -352,6 +373,30 @@ def check(root: Path, files, jobs, platforms, coverage=None, lanes=None):
             elif lane not in lanes:
                 failures.append(f"{path}: `{token}` names unknown lane `{lane}`")
 
+    # Invariant 7: an SDK-gated site needs a BLOCKING lane on a RELEASED
+    # toolchain. A documented gap is still allowed (it says so); a lane that
+    # cannot fail the run, or only ever sees a beta, is not allowed to pose
+    # as coverage.
+    for path, mapped in coverage.items():
+        for token, lane_name in sorted(mapped.items()):
+            if token not in SDK_GATED_TOKENS or lane_name.startswith("documented:"):
+                continue
+            lane = lanes.get(lane_name)
+            if lane is None:
+                continue  # already reported as an unknown lane
+            declared = jobs.get(lane.job) or {}
+            if declared.get("continue-on-error"):
+                failures.append(
+                    f"{path}: SDK-gated `{token}` is covered only by lane "
+                    f"`{lane_name}`, whose job `{lane.job}` is continue-on-error — "
+                    f"no blocking lane targets a released toolchain for it, so a "
+                    f"break there cannot red the run (P52-F4)")
+            if not lane.released:
+                failures.append(
+                    f"{path}: SDK-gated `{token}` is covered only by lane "
+                    f"`{lane_name}`, which is not pinned to a released toolchain — "
+                    f"no blocking lane targets a released toolchain for it")
+
     return failures
 
 
@@ -432,15 +477,29 @@ def self_test():
         "      - name: Select Xcode 26\n"
         "        with:\n"
         "          xcode-version: '26.4.1'\n"
-        "  decorator-sdk27:\n"
+        "  build-test-xcode27:\n"
         "    runs-on: xcode-27\n"
+        "  preview-lane:\n"
+        "    runs-on: xcode-28\n"
+        "    continue-on-error: true\n"
+        "    steps:\n"
+        "      - name: a step-level flag is not the job's\n"
+        "        continue-on-error: true\n"
     )
     parsed = ci_jobs(workflow)
     expect("job runner parsed", parsed["build-test"]["runs-on"] == "macos-26")
     expect("job xcode parsed", parsed["build-test"]["xcode-version"] == "26.4.1")
-    expect("second job parsed", parsed["decorator-sdk27"]["runs-on"] == "xcode-27")
+    expect("second job parsed", parsed["build-test-xcode27"]["runs-on"] == "xcode-27")
     expect("a job's xcode does not leak into the next",
-           parsed["decorator-sdk27"]["xcode-version"] is None)
+           parsed["build-test-xcode27"]["xcode-version"] is None)
+    expect("a job-level continue-on-error is parsed",
+           parsed["preview-lane"]["continue-on-error"] is True)
+    expect("a blocking job reads as blocking",
+           parsed["build-test-xcode27"]["continue-on-error"] is False)
+    expect("a step-level continue-on-error is not mistaken for the job's",
+           ci_jobs("jobs:\n  j:\n    runs-on: x\n    steps:\n"
+                   "      - name: s\n        continue-on-error: true\n"
+                   )["j"]["continue-on-error"] is False)
 
     # The source-side failure modes, each replayed against a scratch tree with
     # its OWN tables — the real COVERAGE/LANES never enter a fixture, so a
@@ -456,11 +515,12 @@ def self_test():
         expect("tvOS is not declared", "tvOS" not in platforms)
 
         jobs = {"platform-slices": {"runs-on": "macos-26", "xcode-version": "26.4.1"},
-                "decorator-sdk27": {"runs-on": "xcode-27", "xcode-version": None}}
+                "build-test-xcode27": {"runs-on": "xcode-27", "xcode-version": "27.2"}}
         lanes = {"platform-slices": Lane(job="platform-slices", runner="macos-26",
-                                         xcode_version="26.4.1"),
-                 "decorator-sdk27": Lane(job="decorator-sdk27", runner="xcode-27",
-                                         xcode_build="27A5228h")}
+                                         xcode_version="26.4.1", released=True),
+                 "xcode27": Lane(job="build-test-xcode27", runner="xcode-27",
+                                 xcode_version="27.2", xcode_build="27B52",
+                                 released=True)}
 
         def write(path, text):
             target = root / path
@@ -502,7 +562,7 @@ def self_test():
 
         # 5. Toolchain drift on a lane fails — the F-11 shape, caught per lane.
         drifted = {"platform-slices": {"runs-on": "macos-15", "xcode-version": "26.4.1"},
-                   "decorator-sdk27": {"runs-on": "xcode-27", "xcode-version": None}}
+                   "build-test-xcode27": {"runs-on": "xcode-27", "xcode-version": "27.2"}}
         fires("a drifted runner image fails", "pinned here as `macos-26`",
               [], {}, these_jobs=drifted)
         drifted["platform-slices"] = {"runs-on": "macos-26",
@@ -519,7 +579,35 @@ def self_test():
         fires("an unknown lane name fails", "names unknown lane",
               [doc], {doc: {"os(visionOS)": "no-such-lane"}})
 
-        # 7. The clean cases pass, so nothing above passes vacuously.
+        # 7. Invariant 7 — the P52-F4 shape: an SDK-gated site covered only by
+        #    a lane that cannot fail the run, or only by a beta.
+        gated = write("Sources/New/Gated.swift",
+                      "#if canImport(_CoreSpotlight_FoundationModels)\n#endif\n"
+                      "#if canImport(FoundationModels, _version: 2.1.14)\n#endif\n")
+        gated_cov = {gated: {"canImport(_CoreSpotlight_FoundationModels)": "xcode27",
+                             "_version:": "xcode27"}}
+        expect("an SDK-gated site on a blocking released lane passes",
+               verdict([gated], gated_cov) == [])
+        nonblocking = dict(jobs)
+        nonblocking["build-test-xcode27"] = dict(jobs["build-test-xcode27"],
+                                                 **{"continue-on-error": True})
+        fires("an SDK-gated site on a continue-on-error lane fails",
+              "no blocking lane targets a released toolchain",
+              [gated], gated_cov, these_jobs=nonblocking)
+        beta = dict(lanes)
+        beta["xcode27"] = Lane(job="build-test-xcode27", runner="xcode-27",
+                               xcode_version="27.2", xcode_build="27A5228h",
+                               released=False)
+        fires("an SDK-gated site on a beta-pinned lane fails",
+              "not pinned to a released toolchain",
+              [gated], gated_cov, these_lanes=beta)
+        expect("a non-SDK-gated site is not held to invariant 7",
+               verdict([thing], {thing: {"os(iOS)": "platform-slices"}},
+                       these_jobs={**jobs, "platform-slices":
+                                   dict(jobs["platform-slices"],
+                                        **{"continue-on-error": True})}) == [])
+
+        # 8. The clean cases pass, so nothing above passes vacuously.
         expect("a documented gap with a real reason passes",
                verdict([doc], {doc: {"os(visionOS)": "documented:display-string-only"}}) == [])
         expect("a mapped site passes",

@@ -821,39 +821,52 @@ correctness for speed.
 Every CI job builds for the **macOS host**. That is not the same as "builds
 everything", and the difference is invisible in a green badge: a `#if os(iOS)`
 branch, or a file gated on an SDK the pinned Xcode does not ship, compiles to
-NOTHING with no job output saying so. Two lanes and one guard exist because an
+NOTHING with no job output saying so. Two lanes and two guards exist because an
 audit, not CI, found 268 lines nobody was compiling (F-17).
 
 - **`platform-slices`** (`macos-26` / Xcode `26.4.1`) builds every target for
   the iOS Simulator slice. Compile only — the suites run on the host lane.
   This is what compiles the `os(iOS)` arms of TainlockDetect's Data
   Protection helpers.
-- **`decorator-sdk27`** (`xcode-27`, Xcode 27.0 build `27A5228h`) builds AND
-  tests `Sources/TainlockFM/GuardedLanguageModel.swift` and
-  `Tests/TainlockFMTests/GuardedLanguageModelTests.swift` — the only two
-  files gated on `canImport(_CoreSpotlight_FoundationModels)`. **The
-  `platform-slices` lane does not cover them**: the gate includes
-  `os(macOS)`, so the discriminator is the SDK, not the slice, and Xcode 26.x
-  leaves them empty on every destination. The lane opens with a probe that
-  asserts the SDK-27 gate is actually OPEN, because otherwise the job passes
-  vacuously — both files compile away and `swift build`/`swift test` are just
-  as green as if they had been verified.
-- **`xcode-27` is a PREVIEW runner image** (actions/runner-images#14404).
-  GitHub may change or withdraw it, so `decorator-sdk27` is
-  `continue-on-error` and `decorator-sdk27-report` — on an always-available
-  runner, with `if: always()` — annotates the run and writes a `NOT VERIFIED`
-  block naming both files whenever the preview lane produced no verdict. If
-  the image goes away, that pair reverts to *verified by named local
-  toolchain only*, and THREAT_MODEL.md must say so rather than leave it
-  implied. A documented unverified file is acceptable; a silently unverified
-  one is not.
+- **`build-test-xcode27`** (`xcode-27`, Xcode **27.2** build `27B52`, a
+  RELEASED toolchain) is BLOCKING. In one job it runs the drift check, a
+  warnings-as-errors build of every target, the FULL suite, and the
+  iOS-Simulator slice on the 27.2 SDK. It is the only lane that compiles the
+  SDK-gated sites: `GuardedLanguageModel.swift` and its tests (gated on
+  `canImport(_CoreSpotlight_FoundationModels)`), the 27.2 data-payload arms
+  inside them (`canImport(FoundationModels, _version: 2.1.14)`), and
+  EvalCore's `GenerationOptions` spelling. **The `platform-slices` lane does
+  not cover these sites**: the discriminator is the SDK, not the slice, so
+  Xcode 26.x leaves them empty on every destination. The lane opens with
+  `Scripts/check-sdk27-gates.sh --require`, which asserts BOTH gates OPEN
+  after a negative control. Without that check the job could pass vacuously.
+  The image's DEFAULT Xcode is 27.1, so the lane selects 27.2 explicitly and
+  `--verify-toolchain xcode27` asserts the build it got. `release.yml`'s
+  `gate-xcode27` runs the same toolchain, and staging `needs:` it.
+- **Why blocking (P52-F4).** The lane this replaced was `continue-on-error`
+  and pinned to 27.0 beta 4. When the released 27.2 SDK broke TainlockFM's
+  build, its pin check failed first, and the run read "NOT VERIFIED". That is
+  the same output as a runner outage, and `main` stayed green. `xcode-27` has
+  been generally available since 2026-11-23 (actions/runner-images#15397), so
+  there is no longer a preview to tolerate. The other jobs stay on the 26.x
+  pin: they exercise the SDK-independent core, and the performance budgets
+  are calibrated on that runner.
+- **27.0 GA and 27.1 are NOT verified by any lane.** The manual
+  `sdk27-older-sdks.yml` workflow (`workflow_dispatch`, gates nothing)
+  records gate states, the Transcript case lists, drift verdicts, and
+  build success on both builds. It is the evidence for P52-F1/F2's open
+  questions once someone runs it.
 - **`Scripts/check-conditional-coverage.py`** (CI `governance`, `--self-test`
   first as usual) is the regression guard: it fails when a new
   conditional-compilation site has no lane, when a lane's entry goes stale,
-  when a lane's CI job disappears, or when a lane's pinned runner/Xcode
-  drifts from what `ci.yml` declares. Its `--verify-toolchain` mode runs
-  inside each lane and asserts the toolchain the runner actually GAVE — on a
-  preview image, asking is not the same as receiving. Adding a new
+  when a lane's CI job disappears, when a lane's pinned runner/Xcode
+  drifts from what `ci.yml` declares, or when an SDK-gated site has no
+  BLOCKING lane on a RELEASED toolchain (invariant 7, the P52-F4 shape). Its
+  `--verify-toolchain` mode runs inside each lane and asserts the toolchain
+  the runner actually GAVE. On an image carrying several Xcodes, asking is not
+  the same as receiving. `Scripts/check-release-toolchain.py` holds the two
+  pins (26.4.1 on `macos-26`, 27.2 on `xcode-27`) across `ci.yml` and
+  `release.yml`, and requires the release to wait for the 27 gate. Adding a new
   `#if os(...)`-gated or SDK-gated file requires adding it to that script's
   COVERAGE table in the same change; there is no way to add one silently.
 

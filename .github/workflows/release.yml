@@ -40,8 +40,43 @@ permissions:
   contents: write
 
 jobs:
+  # The tag is gated on BOTH toolchains CI verifies main with (P53 Item 5):
+  # the pinned Xcode 26.4.1 below, and the released Xcode 27.2 here. The 26.x
+  # SDK compiles every SDK-27-gated file to nothing, so a release gated on it
+  # alone would bless a TainlockFM that might not even build for an adopter
+  # on a released Xcode 27 — P52-F1 was exactly that. Staging waits for this
+  # job (`needs:`), and Scripts/check-release-toolchain.py enforces both the
+  # pin and the dependency.
+  gate-xcode27:
+    name: Gate the tag on Xcode 27.2 (released SDK)
+    runs-on: xcode-27
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.2 (must match ci.yml)
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Toolchain matches the lane's pin (Xcode 27.2, build 27B52)
+        run: python3 Scripts/check-conditional-coverage.py --verify-toolchain xcode27
+
+      - name: The SDK-27 and 27.2 gates are actually open (probe + control)
+        run: Scripts/check-sdk27-gates.sh --require
+
+      - name: Build (warnings as errors, including test targets)
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+
+      - name: Test
+        run: swift test
+
   stage-release:
     name: Build, test, and stage the draft release
+    needs: [gate-xcode27]
     runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

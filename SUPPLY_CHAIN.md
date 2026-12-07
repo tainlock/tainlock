@@ -243,7 +243,10 @@ gh release edit vX.Y.Z --draft=false
 ```
 
 The tag-push workflow ([`release.yml`](.github/workflows/release.yml))
-rebuilds and re-tests the tagged commit, produces the same deterministic
+rebuilds and re-tests the tagged commit on **both** toolchains CI verifies
+`main` with — Xcode 26.4.1 and the released Xcode 27.2 (`gate-xcode27`,
+which staging `needs:`; enforced by `Scripts/check-release-toolchain.py`,
+P53 Item 5) — produces the same deterministic
 artifact set, and stages a **draft** release — unsigned, clearly labeled —
 that only becomes a release after the maintainer's local hashes match and
 the signature is attached. Consumers verify with

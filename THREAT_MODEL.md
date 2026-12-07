@@ -271,26 +271,46 @@ consequences a reader should hold:
   compiled to nothing just as the host build does. Measured, not assumed: an
   iOS-Simulator build under Xcode 26.5 emits 652 `GuardedModelBoundary`
   symbols and zero `TainlockGuardedModel` symbols.
-- **The lane that does cover it rides a preview runner image.** CI's
-  `decorator-sdk27` job runs on GitHub's `xcode-27` image
-  (actions/runner-images#14404, Xcode 27.0 build 27A5228h), which is marked
-  preview: its contents may change and its capacity is not guaranteed. The
-  job is therefore `continue-on-error` — a preview outage must not red `main`
-  — which means **a green badge does not by itself assert that these two
-  files were compiled in that run.** What it does assert is that the
-  `decorator-sdk27-report` job ran: it annotates the run and writes a
-  `NOT VERIFIED` block naming both files whenever the preview lane produced
-  no verdict, so an unverified run is loud rather than absent. If the image
-  is withdrawn, the guard below fails and the pair reverts to
-  *verified by named local toolchain only* — which must then be written
-  here rather than left implied.
+- **The lane that covers it is blocking and runs a released toolchain.**
+  CI's `build-test-xcode27` job runs on GitHub's `xcode-27` image, generally
+  available since 2026-11-23 (actions/runner-images#15397), with **Xcode
+  27.2, build 27B52** selected explicitly and asserted in-job. The job:
+  - checks that both compile gates are open, the SDK-27 one and the 27.2
+    module-version one (`Scripts/check-sdk27-gates.sh`), after a negative
+    control;
+  - re-verifies every platform claim against the 27.2 SDK;
+  - builds every target with warnings as errors, runs the full suite, and
+    builds the iOS-Simulator slice.
+
+  It is **not** `continue-on-error`, so a break in the glue reds the run. A
+  green badge therefore asserts that this pair, and the 27.2 data-payload arms
+  inside it, compiled and passed on 27.2 in that run. `release.yml` gates every
+  tag on the same toolchain before staging.
+- **Why it changed (P52-F4).** The previous lane was `continue-on-error` and
+  pinned to 27.0 beta 4. When the released 27.2 SDK broke TainlockFM's build
+  (P52-F1), that lane's pin check failed first and the run read "NOT
+  VERIFIED". That is the same output as a runner outage, and `main` stayed
+  green. A guard that cannot tell "broken" from "not run" was not covering
+  what adopters build with.
+- **What is still NOT verified by CI: 27.0 GA and 27.1.** The image carries
+  both, but no blocking lane builds on them. When it was removed from the SDK,
+  and whether the 2.1.14 gate behaves there, are both recorded only by the
+  manual `sdk27-older-sdks.yml` workflow, once someone runs it. Until then,
+  the 2.1.14 gate is verified closed on 27.0 beta 4 and 26.5 and open on
+  27.2, by named local toolchain only.
 
 `Scripts/check-conditional-coverage.py` (CI `governance`) is what keeps that
-honest: it fails when a conditional-compilation site has no lane, when a
-lane's CI job disappears, or when a lane's pinned runner image or Xcode
-selection drifts from what `ci.yml` declares. The in-job
-`--verify-toolchain` half asserts the toolchain the runner actually *gave*,
-because on a preview image asking is not the same as receiving.
+honest. It fails when:
+- a conditional-compilation site has no lane;
+- a lane's CI job disappears;
+- a lane's pinned runner image or Xcode selection drifts from what `ci.yml`
+  declares;
+- an SDK-gated site is covered only by a lane that is `continue-on-error` or
+  not pinned to a released toolchain.
+
+The in-job `--verify-toolchain` half asserts the toolchain the runner actually
+*gave*. The image's default is 27.1, not the pin, so asking is not the same as
+receiving.
 
 ## The multi-agent / MCP boundary (A2A)
 
