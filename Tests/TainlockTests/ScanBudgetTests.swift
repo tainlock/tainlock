@@ -173,9 +173,15 @@ struct ScanBudgetTests {
         // needlessly heavy fixture is load that lands on someone else's
         // wall-clock assertion.
         let mega = "a" + String(repeating: "\u{0301}", count: 60_000)
-        let started = Date()
+        // Timed with SuspendingClock, never Date(): wall time jumps on a system
+        // suspend, NTP, or a manual clock change, and a suspend billed to this
+        // measurement failed the sibling link-opener test on both toolchains
+        // with the code untouched (P53). SuspendingClock is monotonic and does
+        // not advance while the system sleeps.
+        let clock = SuspendingClock()
+        let started = clock.now
         let result = Canonicalizer(inputBudget: Self.smallBudget).canonicalize(mega)
-        #expect(Date().timeIntervalSince(started) < 5.0,
+        #expect(started.duration(to: clock.now) < .seconds(5),
                 "bounding a single mega-grapheme took superlinear time")
         // One grapheme larger than the whole budget cuts to an empty prefix —
         // strict, and never a mid-grapheme index (which would trap).

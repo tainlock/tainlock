@@ -180,13 +180,21 @@ struct SensitiveDataDetectorTests {
         // states the actual claim: cost is LINEAR in the attacker's input.
         // (Same reasoning, and the same 8× ceiling on a 4× step, as
         // TainlockBenchmarks' RegexWorstCaseTests.)
+        // Timed with SuspendingClock, never Date(): wall time jumps on a system
+        // suspend, NTP, or a manual clock change, and a suspend billed to this
+        // measurement failed the sibling link-opener test on both toolchains
+        // with the code untouched (P53). SuspendingClock is monotonic and does
+        // not advance while the system sleeps.
+        let clock = SuspendingClock()
         func measure(_ padding: Int) -> TimeInterval {
             let huge = String(repeating: "A", count: padding) + Self.secret
-            let started = Date()
-            let found = unbounded.detect(huge).contains { $0.kind == .highEntropySecret }
-            let elapsed = Date().timeIntervalSince(started)
+            var found = false
+            let elapsed = clock.measure {
+                found = unbounded.detect(huge).contains { $0.kind == .highEntropySecret }
+            }
             #expect(found, "the secret behind \(padding) bytes of padding was not found")
-            return elapsed
+            let parts = elapsed.components
+            return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
         }
         let small = measure(250_000)
         let large = measure(1_000_000) // 4× the padding

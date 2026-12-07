@@ -387,10 +387,16 @@ struct ArtifactRecoveryHostileTests {
         // walked backwards to a grapheme boundary here would be the denial of
         // service it exists to measure.
         let mega = "a" + String(repeating: "\u{0301}", count: 50_000)
-        let started = Date()
+        // Timed with SuspendingClock, never Date(): wall time jumps on a system
+        // suspend, NTP, or a manual clock change, and a suspend billed to this
+        // measurement failed the sibling link-opener test on both toolchains
+        // with the code untouched (P53). SuspendingClock is monotonic and does
+        // not advance while the system sleeps.
+        let clock = SuspendingClock()
+        let started = clock.now
         _ = ArtifactRecovery.text(mega, carries: OracleInvariantTests.token)
         _ = ArtifactRecovery.text(mega + OracleInvariantTests.token, carries: OracleInvariantTests.token)
-        #expect(Date().timeIntervalSince(started) < 10, "mega-grapheme matching took too long")
+        #expect(started.duration(to: clock.now) < .seconds(10), "mega-grapheme matching took too long")
     }
 
     @Test("Invalid-UTF-8-derived text is matched, not rejected")
