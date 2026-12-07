@@ -652,12 +652,24 @@ public enum TainlockRules {
     }
 
     /// Async variant of ``withPack(_:operation:)``.
+    ///
+    /// `operation` runs in the CALLER's isolation (`nonisolated(nonsending)`),
+    /// the same property ``Tainlock/guardAction`` is built on — a
+    /// `@MainActor` caller's operation runs on the main actor, across every
+    /// suspension. This spelling replaced `withPack(_:operation:isolation:)`
+    /// in 0.2.0 (P52-F8, before any tag): the `isolation:` parameter
+    /// forwarded to `TaskLocal.withValue`'s isolation-taking overload, which
+    /// Swift 6.4 deprecates in favour of exactly these semantics. See
+    /// API_STABILITY.md.
+    nonisolated(nonsending)
     public static func withPack<R>(
         _ verified: VerifiedRulePack,
-        operation: () async throws -> R,
-        isolation: isolated (any Actor)? = #isolation
+        operation: nonisolated(nonsending) () async throws -> R
     ) async rethrows -> R {
-        try await $override.withValue(verified.ruleSet, operation: operation, isolation: isolation)
+        // The `isolation:`-less overload ON PURPOSE — the same choice, and
+        // the same reason, as the nesting scope in Tainlock.swift.
+        try await $override.withValue(
+            verified.ruleSet, operation: operation, file: #fileID, line: #line)
     }
 
     /// Test-only: restore the baseline. Package-scoped on purpose — shipping

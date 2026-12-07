@@ -212,6 +212,20 @@ private struct _PinnedHost: TainlockHost {
     func authenticate(reason: String) async -> Bool { false }
 }
 
+// `TainlockRules.withPack`, both variants, as a caller writes them. The async
+// one is `withPack(_:operation:)` with a `nonisolated(nonsending)` operation
+// since 0.2.0 (P52-F8): the `isolation:` parameter is GONE, deliberately, so
+// a call that passes it must not compile — and a call without it must.
+private let _pinWithPackSync: @Sendable (VerifiedRulePack) -> Void = { pack in
+    let _: Int = TainlockRules.withPack(pack) { 1 }
+}
+private let _pinWithPackAsync: @Sendable (VerifiedRulePack) async throws -> Void = { pack in
+    let _: Int = try await TainlockRules.withPack(pack) {
+        try await Task.sleep(for: .zero)
+        return 1
+    }
+}
+
 // The two `guardAction` overloads, pinned as never-run closures of the exact
 // shape a caller writes. A change to any label, default, or type breaks the build.
 private let _pinGuardActionWithToken: @Sendable (Tainlock) async throws -> Void = { tainlock in

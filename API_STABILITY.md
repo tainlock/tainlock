@@ -391,29 +391,44 @@ make the gate fail open), it may be deprecated and its behavior made fail-closed
 immediately, in a PATCH/MINOR, with a `SECURITY.md` advisory — safety outranks
 the deprecation window.
 
-### Known forward-looking signature change
+### Signature change made before the first tag: `withPack` (P52-F8)
 
-`TainlockRules.withPack(_:operation:isolation:)` — the async variant — takes an
-`isolation: isolated (any Actor)? = #isolation` parameter and forwards it to
-`TaskLocal.withValue`'s isolation-taking overload. **Swift 6.4 (Xcode 27)
-deprecates that overload** in favour of a `nonisolated(nonsending)` one, whose
-semantics are the ones this package wants everywhere else (the gate is
-`nonisolated(nonsending)` precisely so a caller's isolation is preserved).
+`TainlockRules.withPack(_:operation:isolation:)`, the async variant, took an
+`isolation: isolated (any Actor)? = #isolation` parameter and forwarded it to
+`TaskLocal.withValue`'s isolation-taking overload. Swift 6.4 (Xcode 27)
+deprecates that overload in favour of one whose operation is
+`nonisolated(nonsending)`, which already gives the semantics this package
+wants: the gate is `nonisolated(nonsending)` so that the caller's isolation
+is preserved.
 
-Adopting it means dropping the `isolation:` parameter, which is a
-**source-breaking change to a STABLE signature** and therefore MAJOR work, not
-a tidy-up. It is recorded here rather than done quietly because the pressure to
-do it will arrive as a build warning on somebody's newer toolchain, and the
-right response to that pressure is a deliberate MAJOR change with migration
-notes — not a silent signature edit.
+This section used to record that change as MAJOR work to be done
+deliberately. It was done deliberately in **0.2.0, before any tag existed**
+(P53, 2026-12). The async variant is now:
 
-Until then: the pinned toolchain (Xcode 26.4.1) does not emit the deprecation,
-so the `build-test` warnings-as-errors gate is unaffected. The one lane that
-runs a newer compiler — `decorator-sdk27`, on GitHub's preview `xcode-27`
-image — deliberately builds WITHOUT `-warnings-as-errors`, with the reason
-stated at that step. The equivalent call inside the gate
-(`Tainlock.swift`'s nesting scope) was already moved to the non-deprecated
-overload, since it is internal and cost nothing.
+```swift
+nonisolated(nonsending)
+public static func withPack<R>(
+    _ verified: VerifiedRulePack,
+    operation: nonisolated(nonsending) () async throws -> R
+) async rethrows -> R
+```
+
+- **Why this was not a MAJOR bump.** The repository had no tags, and nothing
+  had ever resolved this signature from a release. The version was 0.2.0, so
+  the change was free then and would not be free later. It is still a
+  source-breaking change to a STABLE signature: a caller that passed
+  `isolation:` explicitly no longer compiles. Callers that relied on the
+  default compile unchanged.
+- **Runtime behaviour.** The operation runs in the caller's isolation, across
+  every suspension. `RulePackTests` pins this from a `@MainActor` caller:
+  `MainActor.assertIsolated` holds before and after a `Task.yield()`, and the
+  pack is in force inside the scope and out of force after it.
+- **Toolchains.** The same spelling builds warning-free under the pinned
+  26.x toolchain and Swift 6.4.2 (Xcode 27.2). It is the pattern the gate's
+  own nesting scope (`Tainlock.swift`) already used, so no conditional
+  compilation touches a public signature.
+- **Enforcement.** `PublicAPIStabilityTests` pins both `withPack` variants in
+  the shape a caller writes them.
 
 ## Enforcement
 
