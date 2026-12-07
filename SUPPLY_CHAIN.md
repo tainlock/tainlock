@@ -315,6 +315,16 @@ release ships it inside the signed artifact set.
 - Every GitHub Action in every workflow is **pinned by full commit SHA**
   (the tracked tag noted in a comment). A mutable `@v4` is the same seam as
   an unpinned dependency; same rule, same fix.
+- A pin must also declare a **runtime the hosted runners still ship**. GitHub
+  removed Node 20 from hosted runners on 2026-09-23 and now forces Node 20
+  actions onto Node 24, so an action pinned to a `node20` release runs on a
+  runtime its authors never released it for. Current pins, re-checked
+  2026-12-07 (P53 Item 6): `actions/checkout` v7.0.1 (`3d3c42e5…`, `node24`),
+  `actions/upload-artifact` v7.0.2 (`cf430e03…`, `node24`),
+  `maxim-lobanov/setup-xcode` v1.7.0 (`ed7a3b1f…`, `node24`). A re-pin across
+  a major version reads that major's release notes for changes touching our
+  triggers (`push`, `pull_request`, tag `push`, `workflow_dispatch`) or the
+  inputs we pass, and records what it found in the commit.
 - The `supply-chain` job order is deliberate: guard self-test (the guard must
   fail on violations) → real guard → pin-sync check → SBOM determinism →
   signing round-trip with adversarial cases.
