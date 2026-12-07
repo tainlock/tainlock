@@ -189,6 +189,9 @@ COVERAGE = {
         "os(visionOS)": "documented:display-string-only",
         "os(watchOS)": "documented:display-string-only",
     },
+    "Sources/TainlockEvalCore/FoundationModelResponder.swift": {
+        "canImport(_CoreSpotlight_FoundationModels)": "decorator-sdk27",
+    },
     "Sources/TainlockFM/GuardedLanguageModel.swift": {
         "os(iOS)": "decorator-sdk27",
         "os(visionOS)": "decorator-sdk27",

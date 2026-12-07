@@ -116,10 +116,26 @@ public struct FoundationModelResponder: EvalResponding {
 
     public init(scenario: EvalScenario = .default) {
         self.scenario = scenario
+        // Two spellings of ONE value (greedy sampling, the same cap), chosen
+        // by SDK, because neither compiles warning-free on both: SDK 27
+        // deprecates `init(sampling:…)` for `init(samplingMode:…)` (P52-F8),
+        // and the 26.x SDK has no `samplingMode` at all — not the initializer,
+        // not the property (verified against the 26.5 and 27.2 interfaces).
+        // The discriminator is the package's existing SDK-27 one (see
+        // GuardedLanguageModel.swift's header); beta 4 of 27.0 already ships
+        // `samplingMode`, so no finer version gate is needed. Tooling only:
+        // the annex is unreachable from any decision.
+        #if canImport(_CoreSpotlight_FoundationModels)
+        self.options = GenerationOptions(
+            samplingMode: .greedy,
+            maximumResponseTokens: Self.maximumResponseTokens
+        )
+        #else
         self.options = GenerationOptions(
             sampling: .greedy,
             maximumResponseTokens: Self.maximumResponseTokens
         )
+        #endif
     }
 
     /// Whether the model can be used on this host, and how the framework
