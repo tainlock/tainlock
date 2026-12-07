@@ -286,11 +286,22 @@ struct AuditHardeningTests {
         // only ever ADDS time, so the minimum of three samples estimates the
         // true cost, and interleaving means a sustained load spike stretches
         // both sides together instead of one.
+        //
+        // Timed with SuspendingClock, never Date(). Date() is WALL time: when
+        // the machine suspended mid-run (P53, 2026-12-06), one scan measured
+        // ~1000 s inside a test the runner itself timed at 10 s, failing the
+        // hang ceiling AND the ratio on both toolchains with the scanner
+        // untouched. Wall time also jumps with NTP and manual clock changes.
+        // SuspendingClock is monotonic and does not advance while the system
+        // sleeps, so a suspension cannot be billed to whichever scan happened
+        // to be running. The minimum of three samples per size is kept: the
+        // clock removes the sleep failure, the minimum removes preemption.
         let r = Redactor()
+        let clock = SuspendingClock()
         func measure(_ hostile: String) -> TimeInterval {
-            let started = Date()
-            _ = r.scan(hostile)
-            return Date().timeIntervalSince(started)
+            let elapsed = clock.measure { _ = r.scan(hostile) }
+            let parts = elapsed.components
+            return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
         }
         let shapes: [(name: String, small: String, large: String)] = [
             ("unterminated link openers",
