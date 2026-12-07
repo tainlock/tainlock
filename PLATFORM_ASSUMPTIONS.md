@@ -1049,6 +1049,82 @@ regex: public var includeSchemaInPrompt
 
 ---
 
+## 13b. Every `SystemLanguageModel` runs on-device, whatever its variant
+
+**Assumption (DOCUMENTED, recorded 2026-12-07):** a `SystemLanguageModel`
+always runs ON-DEVICE. 27 adds `SystemLanguageModel.variant`
+(`SystemLanguageModel.Variant`, with the statics `core3` and
+`coreAdvanced3`), and the interface alone does not say where a variant runs
+(P52-F7). Apple's documentation does:
+
+- *Detecting available Apple Foundation Models*
+  (https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models):
+  the model table lists **AFM Core Advanced** and **AFM Core** as running
+  "on-device", both with the framework symbol `SystemLanguageModel`. **AFM
+  Cloud** is listed as running on "server", with the symbol
+  `PrivateCloudComputeLanguageModel`. The text reads: "`SystemLanguageModel`
+  represents two different AFM on-device variants: AFM Core and AFM Core
+  Advanced. `PrivateCloudComputeLanguageModel` doesn't have any variants; it
+  only represents AFM Cloud." It also says each device has "a single
+  on-device AFM".
+- *SystemLanguageModel.Variant*
+  (https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel/variant-swift.struct):
+  "The variant of an on-device model."
+
+Both pages were read on 2026-12-07 through Apple's public documentation JSON
+for those URLs. The quoted statements, and the table mapping each model to a
+symbol and a location, were confirmed there.
+
+- **Confidence:** DOCUMENTED (Apple developer documentation, both URLs
+  above, 2026-12-07). The variant SET is machine-checked below against the
+  27.2 interface. Where a variant runs is not checkable from an interface;
+  the documentation is the source.
+- **Where the code touches it:**
+  `TainlockGuardedModel.derivedDestination(of:)`
+  (`TainlockFM/GuardedLanguageModel.swift`) maps every `SystemLanguageModel`
+  to `.onDevice` by TYPE identity and does not read `variant`.
+  `PrivateCloudComputeLanguageModel` maps to PCC. Option (b), which would map
+  variants other than `core3` to `.server(.unknown)`, was considered (P53
+  Item 7) and rejected on this documentation: it would put an egress gate in
+  front of a model Apple documents as never leaving the device.
+- **How the code stays correct if it breaks:** if Apple ships a variant that
+  runs elsewhere, it would be a NEW variant. The two claims below pin the
+  variant set exactly, so the drift check goes red the day one is added, and
+  this entry and the derivation must be re-verified before the claim is
+  re-pinned. An adopter who wants the stricter reading today can pass an
+  explicit `destination:`. Residual: an EXISTING variant whose execution
+  location changes without any interface change would not be detected by
+  anything here (ASSUMPTIONS.md D16).
+- **Tests:** `GuardedLanguageModelTests` ("SystemLanguageModel is
+  on-device"), plus the claims below.
+
+```sdk-check
+claim: fm-system-model-exactly-two-variants
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.2
+expect: present
+# Pins the Variant statics' extension BODY: core3 then coreAdvanced3, then
+# the extension closes. A third static in this extension breaks the match.
+# If this fires, re-read §13b's documentation for the new variant BEFORE
+# re-pinning: the on-device derivation rests on it.
+regex: extension FoundationModels(\.|::)SystemLanguageModel\.(FoundationModels::)?Variant \{\n(?:  @available\([^\n]*\)\n)*  public static var core3: [^\n]*\{\n    get\n  \}\n(?:  @available\([^\n]*\)\n)*  public static var coreAdvanced3: [^\n]*\{\n    get\n  \}\n\}
+```
+
+```sdk-check
+claim: fm-system-model-no-other-variant
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.2
+expect: absent
+# Any OTHER static Variant member, declared anywhere — the twin of the exact
+# body claim, so a variant added in a separate extension fires too. Same
+# standing as fm-tool-calling-mode-no-fourth-mode.
+regex: public static (?:var|let) (?!core3:|coreAdvanced3:)\w+: FoundationModels(\.|::)SystemLanguageModel\.(FoundationModels::)?Variant\b
+```
+
 ## 14. App Intents authentication, confirmation, and the (absent) schema risk metadata
 
 **Assumptions** (all verified under SDK 27.0; each is the load-bearing fact

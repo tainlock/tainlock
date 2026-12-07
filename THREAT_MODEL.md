@@ -184,7 +184,10 @@ suite (`GuardedModelBoundaryTests` M1) pins that a wrapped call reaches the
 *identical* disposition as a hand-written `guardAction` over the same inputs.
 
 - **Destination is derived, unknown-and-strictest when it cannot be.** A
-  `SystemLanguageModel` is on-device (scanned, not gated); a
+  `SystemLanguageModel` is on-device (scanned, not gated) whatever its 27
+  `variant`. Apple documents both variants, AFM Core and AFM Core Advanced,
+  as on-device (PLATFORM_ASSUMPTIONS.md §13b; ASSUMPTIONS.md D16, which
+  names the residual), and a new variant reds the drift check. A
   `PrivateCloudComputeLanguageModel` is PCC; a model that declares
   `ModelDestinationDeclaring` gates as its declared *server* class; anything
   else is `.server(.unknown)`, which `ModelHandoffPolicy` resolves as the

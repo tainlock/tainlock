@@ -120,6 +120,12 @@ public struct TainlockGuardedModel<Wrapped: LanguageModel>: LanguageModel {
     /// the ``ModelDestinationDeclaring`` branch trusts a wrapped type's own
     /// word, and that word is CLAMPED so it can never disable the gate.
     static func derivedDestination(of model: Wrapped) -> GuardedModelDestination {
+        // Every SystemLanguageModel is on-device WHATEVER its 27 `variant`:
+        // Apple documents both variants (AFM Core, AFM Core Advanced) as
+        // on-device and only AFM Cloud — PrivateCloudComputeLanguageModel —
+        // as server-side (PLATFORM_ASSUMPTIONS.md §13b, DOCUMENTED with both
+        // URLs; ASSUMPTIONS.md D16). The variant set is drift-pinned, so a
+        // new variant fails CI before this line can trust it.
         if model is SystemLanguageModel { return .onDevice }
         if model is PrivateCloudComputeLanguageModel { return .server(.privateCloudCompute) }
         if let declaring = model as? any ModelDestinationDeclaring {
