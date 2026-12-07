@@ -32,8 +32,11 @@
 //    that residual is pinned (M7), not defended. Typed data streamed through
 //    27.2's `Event.data` (P52-F5) re-enters as an `Entry.data` and follows
 //    the same rule: scanned on re-entry when textual, counted when not.
-//  - `generationOptions` and request `metadata`: SDK/host configuration,
-//    not screened.
+//  - `generationOptions`: SDK/host configuration, not screened. Request and
+//    entry `metadata` IS rendered from SDK 27.2 (P52-F6) but takes a NARROWER
+//    egress screen than session content — injection scan, canary check, and
+//    only the card/IBAN/API-key/JWT/e-mail detector kinds — so a phone
+//    number or a shapeless secret placed in metadata is not caught.
 //  - A provider that ignores the request: the wrapped executor receives the
 //    full request value; nothing forces it to honor, or limit itself to,
 //    the screened content. Wrapping a provider is NOT an endorsement of its
@@ -235,6 +238,29 @@ extension GuardedModelRequestContext {
     init(request: LanguageModelExecutorGenerationRequest) {
         var texts: [String] = []
         var unscannable = 0
+        var metadata: [String] = []
+
+        #if canImport(FoundationModels, _version: 2.1.14)
+        // METADATA (P52-F6). From SDK 27.2 every metadata field the request
+        // and its entries carry is `GeneratedContent`, which has a faithful
+        // text form — the same `jsonString` rendering structured segments
+        // use. Beta 4 typed them `any Codable & Sendable & Equatable`, with
+        // no faithful rendering, so this stays behind the 27.2 module gate.
+        // One text per metadata SOURCE, keys sorted so the rendering is
+        // deterministic. Empty metadata renders nothing.
+        func addMetadata(_ fields: [String: GeneratedContent]) {
+            guard !fields.isEmpty else { return }
+            metadata.append(
+                fields.sorted { $0.key < $1.key }
+                    .map { "\($0.key): \($0.value.jsonString)" }
+                    .joined(separator: "\n"))
+        }
+        func addMetadata(_ content: GeneratedContent) {
+            guard content != GeneratedContent(properties: [:]) else { return }
+            metadata.append(content.jsonString)
+        }
+        addMetadata(request.metadata)
+        #endif
 
         /// A typed data payload: rendered and scanned when textual, counted
         /// when not — see `textualDataContent(contentType:content:)`.
@@ -254,6 +280,7 @@ extension GuardedModelRequestContext {
             case .data(let data):
                 if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) {
                     renderData(contentType: data.contentType, content: data.content)
+                    addMetadata(data.metadata)
                 } else {
                     unscannable += 1
                 }
@@ -271,6 +298,11 @@ extension GuardedModelRequestContext {
                 case .structure(let structure):
                     texts.append(structure.content.jsonString)
                 case .attachment(let attachment):
+                    // The label is plain model-visible TEXT and takes the
+                    // normal full screen as a segment (P52-F6).
+                    if let label = attachment.label, !label.isEmpty {
+                        texts.append(label)
+                    }
                     render(attachment.content)
                 @unknown default:
                     unscannable += 1
@@ -284,20 +316,33 @@ extension GuardedModelRequestContext {
                 render(instructions.segments)
             case .prompt(let prompt):
                 render(prompt.segments)
+                #if canImport(FoundationModels, _version: 2.1.14)
+                addMetadata(prompt.metadata)
+                #endif
             case .response(let response):
                 render(response.segments)
+                #if canImport(FoundationModels, _version: 2.1.14)
+                addMetadata(response.metadata)
+                #endif
             case .reasoning(let reasoning):
                 render(reasoning.segments)
+                #if canImport(FoundationModels, _version: 2.1.14)
+                addMetadata(reasoning.metadata)
+                #endif
             case .toolOutput(let output):
                 render(output.segments)
             case .toolCalls(let calls):
                 for call in calls {
                     texts.append("\(call.toolName)(\(call.arguments.jsonString))")
+                    #if canImport(FoundationModels, _version: 2.1.14)
+                    addMetadata(call.metadata)
+                    #endif
                 }
             #if canImport(FoundationModels, _version: 2.1.14)
             case .data(let data):
                 if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) {
                     renderData(contentType: data.contentType, content: data.content)
+                    addMetadata(data.metadata)
                 } else {
                     unscannable += 1
                 }
@@ -314,6 +359,7 @@ extension GuardedModelRequestContext {
                     + ToolMetadata.canonicalSchemaText(definition.parameters)
             },
             unscannableSegmentCount: unscannable)
+        self.metadataTexts = metadata
     }
 }
 

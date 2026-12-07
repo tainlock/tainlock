@@ -112,6 +112,7 @@ compromised."; `CLAUDE.md` principle 1.
 | B18 | A host that mints consent grants surfaces revocation in its own UI | OPEN | `ConsentGrantRegistry.revokeAll()` exists for the host to call and voiding stales bound decisions; grants die with the process (no persistence) and every TTL/use cap bounds the damage of one the user forgot. **None of these put a revocation control in front of the user** — only the host can |
 | B19 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
 | B20 | A `TainlockHost` implementation never traps or blocks in a member the gate calls | OPEN | **none — nothing enforces it and no runtime probe is possible**; the contract is documented on the protocol, and static rule TLKA008 is proposed, not built |
+| B21 | Hosts keep contact PII and shapeless secrets out of model request/entry metadata | OPEN | metadata (27.2) is injection-scanned and egress-screened for canaries and card/IBAN/API-key/JWT/e-mail — **not** phone numbers, postal addresses, or the entropy tier, because those misread ordinary ids and timestamps. A phone number or an unknown-format secret placed in metadata leaves unflagged (P52-F6; pinned by M15) |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -1181,6 +1182,38 @@ contract); `Sources/TainlockAuditCore/TLKA008-PROPOSAL.md`;
 `Tests/TainlockTests/HostContractTests.swift`. From F-19
 (AUDIT_REPORT_P51 §6).
 
+
+#### B21 — Hosts keep contact PII and shapeless secrets out of model metadata
+
+> Request and entry metadata (SDK 27.2: the request, prompts, responses,
+> reasoning, tool calls, data entries, data attachments) carries host
+> bookkeeping (ids, timestamps), not phone numbers, postal addresses, or
+> credentials in a format no detector tier recognises.
+
+**If false** — that data leaves the device unflagged through a server-bound
+model request. The decorator renders metadata and screens it on egress, but
+only for canaries and the card, IBAN, API-key, JWT and e-mail kinds. The
+phone, postal-address, date, url and high-entropy tiers are deliberately off
+for metadata. Session content is unaffected and still takes the full screen.
+
+**Direction** — OPEN.
+
+**Compensating control** — injection markers in metadata are scanned
+label-independently on every destination and escalate exactly as they do in
+the transcript. A canary, the secret kinds above, e-mail, and an
+over-budget (unscanned-tail) metadata text each refuse the handoff, labelled
+`metadata:` in the audit record. An attachment's `label` is plain text and
+takes the full screen. **Nothing catches a phone number or a shapeless secret
+in metadata**, and `GuardedModelBoundaryTests` M15 pins that residual so it
+cannot silently close or silently widen.
+
+**Source** — P52-F6, P53. The full screen was measured on realistic host
+metadata through the real boundary: epoch timestamps read as phone numbers
+(NSDataDetector), and ULIDs cross the entropy tier. Each turned a clean PCC
+handoff into a refusal. The maintainer chose the narrower screen over that
+friction. `TainlockFM/GuardedModelBoundary.swift`,
+`TainlockFM/ModelHandoffBoundary.swift` (`HandoffEgressInspector`),
+`TainlockDetect/OutputGuard.swift` (`metadataFindings`).
 ---
 
 ## C. Adversary model assumptions

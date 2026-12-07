@@ -395,6 +395,41 @@ public struct ModelHandoffGate: Sendable {
         summary: String? = nil,
         perform body: (String) async throws -> Output
     ) async throws -> Output {
+        try await guardHandoff(
+            of: context, metadata: "", to: destination, session: session,
+            sessionReadPrivateData: sessionReadPrivateData, endpoint: endpoint,
+            provenance: provenance, summary: summary, perform: body)
+    }
+
+    /// The detector kinds the METADATA screen keeps (P52-F6): the secret
+    /// shapes plus e-mail. Left out ON PURPOSE for metadata only — phone
+    /// number (an epoch timestamp reads as one), postal address, date, url,
+    /// and the high-entropy tier (a ULID crosses it). The unscanned tail is
+    /// never excluded (see `OutputGuard.metadataFindings`).
+    static let metadataSensitiveKinds: Set<SensitiveKind> = [
+        .creditCard, .iban, .apiKey, .jwt, .emailAddress,
+    ]
+
+    /// The handoff with a separate METADATA channel — the model-slot
+    /// boundary's entry point (internal: the public spelling above passes
+    /// none). `metadata` is host bookkeeping leaving with the request; it is
+    /// canonicalized and injection-scanned exactly like the context (its
+    /// markers escalate), and screened on egress by
+    /// `OutputGuard.metadataFindings` — canary + the restricted detector —
+    /// instead of the full screen. It is NOT private-data evidence for the
+    /// floor: the kinds that would make it so are the ones the restricted
+    /// screen BLOCKS outright.
+    func guardHandoff<Output: Sendable>(
+        of context: String,
+        metadata: String,
+        to destination: ModelHandoffDestination,
+        session: ModelSessionTaint,
+        sessionReadPrivateData: Bool = false,
+        endpoint: String? = nil,
+        provenance: [String] = [],
+        summary: String? = nil,
+        perform body: (String) async throws -> Output
+    ) async throws -> Output {
         // Version BEFORE data (the DecisionDependency seam): capture the
         // generation, then read the state it versions.
         let exposureGeneration = session.exposureGeneration.current
@@ -418,6 +453,11 @@ public struct ModelHandoffGate: Sendable {
         var signals = snapshot.signals.union(canonicalContext.signals)
         var injectionSignals = snapshot.injectionSignals
             .union(redactor.scan(canonicalContext.text))
+        if !metadata.isEmpty {
+            let canonicalMetadata = canonicalizer.canonicalize(metadata)
+            signals.formUnion(canonicalMetadata.signals)
+            injectionSignals.formUnion(redactor.scan(canonicalMetadata.text))
+        }
 
         // Private-data evidence: the caller's declaration OR what the scan
         // finds. Detection is label-independent — a wrong declaration cannot
@@ -487,7 +527,9 @@ public struct ModelHandoffGate: Sendable {
                 BudgetCheck(using: $0, parameterFingerprint: destination.intentName)
             },
             egress: EgressCheck(
-                using: inspector,
+                using: metadata.isEmpty
+                    ? inspector as any EgressInspecting
+                    : HandoffEgressInspector(full: inspector, metadata: metadata),
                 destination: endpoint,
                 sink: endpoint == nil ? .unspecified : .url,
                 payload: context),
@@ -495,5 +537,41 @@ public struct ModelHandoffGate: Sendable {
         ) { _ in
             try await body(context)
         }
+    }
+}
+
+/// The handoff's egress inspector when metadata rides along: the FULL screen
+/// over the context payload (and the destination), AND the narrower metadata
+/// screen over the metadata text. Both must pass. One `EgressCheck`, so the
+/// verdict and its audit labels come out of the gate's single egress step —
+/// a metadata refusal is an ordinary `blockedByEgress` record, with its
+/// finding labels prefixed `metadata:`.
+struct HandoffEgressInspector: EgressInspecting {
+    let full: OutputGuard
+    let metadata: String
+
+    private var metadataBlocking: [OutputFinding] {
+        full.metadataFindings(metadata, sensitiveKinds: ModelHandoffGate.metadataSensitiveKinds)
+            .filter { $0.severity >= .high }
+    }
+
+    func isEgressAllowed(destination: String?, payload: String) -> Bool {
+        isEgressAllowed(destination: destination, sink: .unspecified, payload: payload)
+    }
+
+    func isEgressAllowed(destination: String?, sink: EgressSinkKind, payload: String) -> Bool {
+        full.isEgressAllowed(destination: destination, sink: sink, payload: payload)
+            && metadataBlocking.isEmpty
+    }
+
+    func blockedEgressFindingLabels(destination: String?, payload: String) -> [String] {
+        blockedEgressFindingLabels(destination: destination, sink: .unspecified, payload: payload)
+    }
+
+    func blockedEgressFindingLabels(
+        destination: String?, sink: EgressSinkKind, payload: String) -> [String] {
+        full.blockedEgressFindingLabels(destination: destination, sink: sink, payload: payload)
+            + Set(metadataBlocking.map { "metadata:\($0.kind.rawValue)(\($0.severity.label))" })
+                .sorted()
     }
 }

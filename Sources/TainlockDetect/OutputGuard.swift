@@ -678,6 +678,68 @@ public struct OutputGuard: Sendable {
         return dedup(findings)
     }
 
+    /// The METADATA screen (P53, P52-F6): what a handoff runs over the
+    /// request/entry metadata it carries, instead of the full egress screen.
+    ///
+    /// Host metadata is identifiers and bookkeeping: UUIDs, timestamps,
+    /// numeric ids, trace ids, ULIDs. The full screen misreads two of those
+    /// shapes as sensitive data: NSDataDetector reads an epoch timestamp as a
+    /// phone number, and a ULID crosses the entropy tier. Measured through the
+    /// real boundary, each turned a clean handoff into a block. So metadata
+    /// gets a narrower screen, run with THIS guard's own size bound, decode
+    /// layers, canary registry and detector:
+    /// - the size bound — an oversized metadata text is `.oversizedPayload`;
+    /// - the canary probe over the normalized text and every decoded layer;
+    /// - this guard's detector, restricted to `sensitiveKinds` (intersected
+    ///   with whatever the guard's own detector configuration enables). The
+    ///   unscanned tail is NEVER excluded, so a metadata text past the
+    ///   detector's bound still refuses.
+    ///
+    /// **Does not run** the URL allowlist, the directive screen, or any kind
+    /// outside `sensitiveKinds`. That is the point, and it is the residual:
+    /// a phone number, a postal address, or a secret with no recognizable
+    /// shape (the entropy tier's whole job) can leave in metadata unflagged.
+    /// Injection scanning of metadata is the caller's job (`Redactor`), as
+    /// it is for every other outbound text. Package-scoped: this is the
+    /// adapter layer's seam, not a public screen.
+    package func metadataFindings(
+        _ rawText: String, sensitiveKinds: Set<SensitiveKind>
+    ) -> [OutputFinding] {
+        var findings: [OutputFinding] = []
+        let (text, truncated) = inputBudget.bounded(rawText)
+        if truncated { findings.append(Self.oversizedPayloadFinding) }
+
+        let decode = Self.decoded(text)
+        let normalized = Self.normalize(text)
+        for probe in [normalized.text] + decode.layers {
+            if let id = canaries.firstMatch(in: probe) {
+                findings.append(.init(kind: .canaryLeak,
+                    detail: "honeytoken \(id) found in OUTBOUND metadata — live exfiltration",
+                    severity: .critical))
+                break
+            }
+        }
+        if decode.hitBound || normalized.hitBound {
+            findings.append(Self.cappedDecodeFinding)
+        }
+        if let detector = sensitiveData {
+            let excluded = Set(SensitiveKind.allCases)
+                .subtracting(sensitiveKinds)
+                .subtracting([.unscannedTail])
+            let kinds = Self.egressSensitiveKindsDeep(
+                detector, in: text, layers: decode.layers, excluding: excluded)
+            if !kinds.isEmpty {
+                findings.append(.init(kind: .sensitiveData,
+                    detail: "unredacted sensitive data in OUTBOUND metadata: "
+                        + kinds.joined(separator: ", "),
+                    severity: .critical))
+            }
+        }
+        let result = dedup(findings)
+        emitScreenEvent(mode: "egress-metadata", findings: result)
+        return result
+    }
+
     /// The egress-sensitive kind labels present in `text`, sorted. Scans the
     /// raw text AND its canonicalized form for the egress DECISION:
     /// zero-width-split / fullwidth-digit obfuscation (the class

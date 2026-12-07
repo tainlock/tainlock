@@ -258,9 +258,26 @@ swiftinterface; pinned by test so it can never silently look closed):
   have put a confirmation in front of every external action in any session
   holding a photo. The log is bounded (256 entries, oldest shed and
   counted), which is why the event is written on change and not per turn.
-- **A data payload's `metadata`** is not rendered.
-- **`generationOptions` and request `metadata`** (SDK/host configuration,
-  not session content), and anything below the wrapped executor.
+- **Metadata takes a NARROWER screen than session content (P52-F6).**
+  From SDK 27.2, request metadata and the metadata on prompts, responses,
+  reasoning, tool calls, data entries and data attachments are rendered.
+  Each is scanned for injection markers into the session ratchet, on-device
+  and off-device alike, and those markers escalate exactly as they do in the
+  transcript (`GuardedModelBoundaryTests` M15). Off-device, metadata takes
+  the canary check and only the card, IBAN, API-key, JWT and e-mail detector
+  kinds. The unscanned tail still refuses. **Residual, by design: a phone
+  number, a postal address, or a secret with no recognizable shape (the
+  entropy tier's job) placed in metadata is NOT caught** (ASSUMPTIONS.md
+  B21). M15 pins that a
+  phone number passes in metadata where the same text blocks in the
+  transcript. The full screen was measured to misread ordinary host
+  metadata: epoch timestamps read as phone numbers, ULIDs cross the entropy
+  tier. Each turned a clean handoff into a refusal. An attachment's `label`
+  is plain text and takes the FULL screen as a segment. On SDKs below 27.2
+  metadata is not rendered at all, because beta 4 typed it with no faithful
+  text form.
+- **`generationOptions`** (SDK/host configuration, not session content), and
+  anything below the wrapped executor.
 - **The coarse `ToolCallingMode` kill-switch is not the per-call gate.**
   `SessionToolPosture` derives the per-*request* `allowed`/`disallowed`
   posture (it structurally cannot emit `.required`); the per-*call* decision

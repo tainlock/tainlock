@@ -119,6 +119,16 @@ public struct GuardedModelRequestContext: Sendable {
     /// Segments (image attachments, non-textual data, unknown kinds) the
     /// rendering could not read.
     public var unscannableSegmentCount: Int
+    /// Rendered request and entry METADATA (SDK 27.2: request, prompt,
+    /// response, reasoning and tool-call metadata, and the `metadata` of
+    /// data entries and data attachments), one text per metadata source.
+    /// Kept APART from `transcriptSegments` on purpose: metadata is host
+    /// bookkeeping — ids, timestamps — and takes a narrower egress screen
+    /// (injection scan, canary check, and only the card/IBAN/API-key/JWT/
+    /// e-mail detector kinds; P52-F6) because the full screen misreads
+    /// epoch timestamps as phone numbers and ULIDs as secrets. Internal:
+    /// set by the SDK glue only.
+    var metadataTexts: [String] = []
 
     public init(
         transcriptSegments: [String],
@@ -234,6 +244,26 @@ actor TranscriptScanLedger {
         previousSegmentCount = segments.count
         everAdmitted = true
         return Admission(fresh: fresh, rewriteObserved: rewriteObserved)
+    }
+
+    /// The subset of `texts` not yet scanned, remembered as scanned — for
+    /// METADATA texts. Shares the seen-set (one digest space, one bound) but
+    /// deliberately not the rewrite observation: metadata is not transcript
+    /// history, and counting it there would make every metadata change read
+    /// as a compaction.
+    func admittingMetadata(_ texts: [String]) -> [String] {
+        var fresh: [String] = []
+        for text in texts {
+            let digest = Data(SHA256.hash(data: Data(("metadata\u{0}" + text).utf8)))
+            guard !seen.contains(digest) else { continue }
+            seen.insert(digest)
+            order.append(digest)
+            if order.count > Self.maxRememberedSegments {
+                seen.remove(order.removeFirst())
+            }
+            fresh.append(text)
+        }
+        return fresh
     }
 
     /// The previous request's unscannable count, when `count` differs from
@@ -352,6 +382,21 @@ public struct GuardedModelBoundary: Sendable {
                     origin: "guarded-model outbound scan")
             }
         }
+        // Metadata gets the same label-independent INJECTION scan into the
+        // session ratchet as any segment (P52-F6), on every destination, so
+        // a marker smuggled through metadata constrains what the model may
+        // do next even on-device. The PII/canary screens are egress-only and
+        // run in the handoff below.
+        let freshMetadata = await ledger.admittingMetadata(context.metadataTexts)
+        if !freshMetadata.isEmpty {
+            let exposure = await session.exposure
+            for text in freshMetadata {
+                await session.expose(
+                    text: text,
+                    trust: exposure,
+                    origin: "guarded-model outbound metadata scan")
+            }
+        }
 
         switch destination {
         case .onDevice:
@@ -387,6 +432,7 @@ public struct GuardedModelBoundary: Sendable {
             let unscannable = context.unscannableSegmentCount
             return try await gate.guardHandoff(
                 of: rendered,
+                metadata: context.metadataTexts.joined(separator: "\n"),
                 to: server,
                 session: session,
                 // Content the rendering cannot read is unknown content

@@ -796,7 +796,7 @@ is built on exactly these observations:
   interfaces; every claim below re-verified against the 27.2 release SDK
   (Xcode 27.2, build 27B52) on 2026-12-06, and the request shape in 1 is
   unchanged there apart from what 6 records (P52 found `metadata` changed
-  type to `[String: GeneratedContent]`; it is still not screened).
+  type to `[String: GeneratedContent]`; from P53 it is rendered and takes the narrower metadata screen — THREAT_MODEL.md's model-slot section).
 - **Where the code touches it:** `TainlockFM/GuardedLanguageModel.swift`
   (the decorator + request rendering; compile-gated on
   `canImport(_CoreSpotlight_FoundationModels)` as the SDK-27 discriminator —

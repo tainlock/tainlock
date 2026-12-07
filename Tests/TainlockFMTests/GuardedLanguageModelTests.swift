@@ -377,6 +377,54 @@ struct GuardedLanguageModelTests {
                 "the streamed data entry must be scanned when it re-enters the next request")
     }
 
+    /// P52-F6 glue. Every metadata carrier 27.2 declares on the request and
+    /// its entries — request, prompt, response, reasoning, tool call, data
+    /// entry, data attachment — renders into `metadataTexts` (the narrower
+    /// screen), never into `transcriptSegments`; an attachment's `label` is
+    /// plain text and renders as a SEGMENT (the full screen).
+    @Test("P52-F6: every 27.2 metadata carrier renders to metadataTexts; an attachment label is a segment")
+    func metadataAndLabelRendering() throws {
+        guard #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) else { return }
+        var call = Transcript.ToolCall(
+            id: "call-1", toolName: "notes", arguments: GeneratedContent(properties: ["q": "x"]))
+        call.metadata = ["callTag": "C-META".generatedContent]
+        let transcript = Transcript(entries: [
+            .prompt(Transcript.Prompt(
+                metadata: ["promptTag": "P-META"],
+                segments: [
+                    .text(.init(content: "describe this")),
+                    .attachment(.init(
+                        content: .data(Transcript.DataAttachment(
+                            contentType: .png, content: Data([0x89, 0x50]),
+                            metadata: GeneratedContent(properties: ["attTag": "A-META"]))),
+                        label: "LABEL-TEXT")),
+                ])),
+            .reasoning(Transcript.Reasoning(
+                metadata: ["reasonTag": "R-META"], segments: [.text(.init(content: "thinking"))])),
+            .toolCalls(Transcript.ToolCalls(id: "calls-1", [call])),
+            .response(Transcript.Response(
+                metadata: ["responseTag": "S-META"], segments: [.text(.init(content: "done"))])),
+            .data(Transcript.DataEntry(
+                contentType: .plainText, content: Data("entry text".utf8),
+                metadata: GeneratedContent(properties: ["entryTag": "D-META"]))),
+        ])
+        let request = LanguageModelExecutorGenerationRequest(
+            id: UUID(), transcript: transcript, enabledTools: [],
+            generationOptions: GenerationOptions(), contextOptions: ContextOptions(),
+            metadata: ["requestTag": "Q-META"])
+        let context = GuardedModelRequestContext(request: request)
+
+        let rendered = context.metadataTexts.joined(separator: "\n")
+        for tag in ["Q-META", "P-META", "A-META", "R-META", "C-META", "S-META", "D-META"] {
+            #expect(rendered.contains(tag), "\(tag) must reach the metadata screen")
+            #expect(!context.transcriptSegments.contains { $0.contains(tag) },
+                    "\(tag) must NOT ride the transcript's full screen")
+        }
+        #expect(context.transcriptSegments.contains("LABEL-TEXT"),
+                "an attachment label is plain text and takes the full screen as a segment")
+        #expect(context.unscannableSegmentCount == 1, "the PNG attachment itself is still counted")
+    }
+
     @Test("P52-F2: binary and undecodable data payloads count as unscannable — evidence, never silence")
     func binaryDataPayloadsAreCounted() async throws {
         guard #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) else { return }

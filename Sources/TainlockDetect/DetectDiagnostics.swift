@@ -13,8 +13,10 @@
 import Tainlock
 
 extension OutputFinding.Severity {
-    /// Stable label for diagnostics and audit notes.
-    var label: String {
+    /// Stable label for diagnostics and audit notes. Package-scoped so the
+    /// adapter layer's composite inspector labels metadata findings the same
+    /// way `OutputGuard` labels its own.
+    package var label: String {
         switch self {
         case .warn: return "warn"
         case .high: return "high"
