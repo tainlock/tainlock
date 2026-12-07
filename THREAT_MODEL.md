@@ -232,7 +232,10 @@ swiftinterface; pinned by test so it can never silently look closed):
   is scanned when it reappears in the *next* request's transcript
   (`GuardedModelBoundaryTests` M7 pins both halves: invisible in turn N,
   scanned in turn N+1); a **final turn's output never re-enters a request
-  and is the permanent residual.** If Apple adds channel readers, the pinned
+  and is the permanent residual.** Since SDK 27.2 the channel can also
+  stream typed *data* into the transcript (`Event.data`, P52-F5). It
+  re-enters as an `Entry.data`: scanned on re-entry when it is text,
+  recorded as unscannable when it is not. It never gets more than that. If Apple adds channel readers, the pinned
   claim `fm-executor-channel-write-only` fires and the decorator can be
   upgraded to inspect inbound — nothing shipped today is invalidated.
 - **A provider that ignores the screened request.** The wrapped executor

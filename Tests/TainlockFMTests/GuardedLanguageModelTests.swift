@@ -342,6 +342,41 @@ struct GuardedLanguageModelTests {
                 "the marker inside the data attachment must reach the session ratchet")
     }
 
+    /// P52-F5. 27.2's executor channel gains a model-writable `data` event
+    /// (`Event.data(entryID:action:)`): a wrapped executor can stream typed
+    /// bytes into the transcript in turn N, and the channel is write-only, so
+    /// Tainlock cannot read them THEN. What it can do is what M7 pins for
+    /// text — scan them when they re-enter the NEXT request — and before
+    /// P52-F2 that did not hold for data, because an `Entry.data` was never
+    /// rendered. This drives the same session through two turns: turn N's
+    /// request does not carry the entry (it has not been streamed yet),
+    /// turn N+1's does, and the marker must reach the ratchet there.
+    @Test("P52-F5: a text data entry the model streamed in turn N is scanned when it re-enters in turn N+1")
+    func streamedDataEntryIsScannedOnReentry() async throws {
+        guard #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) else { return }
+        let session = ModelSessionTaint(label: "f5-reentry", floor: .trusted)
+        let guarded = TainlockGuardedModel(
+            wrapping: UndeclaredProviderModel(), gate: makeGate(),
+            session: session, destination: .onDevice)
+        let prompt = Transcript.Entry.prompt(
+            Transcript.Prompt(segments: [.text(.init(content: "draft the reply"))]))
+
+        // Turn N: what the session sent before the executor streamed anything.
+        try await guarded.boundary.screenAndForward(
+            GuardedModelRequestContext(request: request([prompt]))) {}
+        #expect(await session.snapshot().injectionSignals.isDisjoint(with: InjectionSignal.escalating),
+                "turn N carried no marker — the streamed bytes are not visible yet (M7)")
+
+        // Turn N+1: the session's transcript now holds the data entry the
+        // model streamed, and the request carries it back.
+        let streamed = Transcript.Entry.data(Transcript.DataEntry(
+            contentType: .plainText, content: Data(Self.marker.utf8)))
+        try await guarded.boundary.screenAndForward(
+            GuardedModelRequestContext(request: request([prompt, streamed]))) {}
+        #expect(!(await session.snapshot().injectionSignals).isDisjoint(with: InjectionSignal.escalating),
+                "the streamed data entry must be scanned when it re-enters the next request")
+    }
+
     @Test("P52-F2: binary and undecodable data payloads count as unscannable — evidence, never silence")
     func binaryDataPayloadsAreCounted() async throws {
         guard #available(iOS 27.2, macOS 27.2, visionOS 27.2, *) else { return }

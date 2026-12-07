@@ -29,7 +29,9 @@
 //    constructors and no readers, so the decorator forwards the channel to
 //    the wrapped executor UNINSPECTED. Output is scanned when it reappears
 //    in the next request's transcript; a final turn's output never does —
-//    that residual is pinned (M7), not defended.
+//    that residual is pinned (M7), not defended. Typed data streamed through
+//    27.2's `Event.data` (P52-F5) re-enters as an `Entry.data` and follows
+//    the same rule: scanned on re-entry when textual, counted when not.
 //  - `generationOptions` and request `metadata`: SDK/host configuration,
 //    not screened.
 //  - A provider that ignores the request: the wrapped executor receives the

@@ -43,7 +43,11 @@
 //        channel is write-only — verified against the 27.0 swiftinterface);
 //        the same text appearing in turn N+1's outbound context IS scanned
 //        and escalates. A final turn's output never re-enters a request and
-//        is the permanent residual, documented not defended.
+//        is the permanent residual, documented not defended. Since SDK 27.2
+//        the channel can also stream typed DATA (`Event.data`, P52-F5); that
+//        re-enters as an `Entry.data` and is held to the same rule — scanned
+//        on re-entry when it is text (P52-F2), counted when it is not
+//        (GuardedLanguageModelTests, streamedDataEntryIsScannedOnReentry).
 //    M8  prewarm forwards ONLY on-device: a prewarm transcript cannot be
 //        gated (the SDK hook is synchronous and non-throwing), so for any
 //        server or unknown destination it is dropped, not leaked.
