@@ -219,7 +219,11 @@ extension GuardedModelRequestContext {
     /// released Xcode 27). It is deliberately not named here, so the file
     /// compiles whether or not the SDK in use declares it; where it still
     /// exists it reaches the `@unknown default` arm and counts as
-    /// unscannable.
+    /// unscannable. The 27.2 case lists of all three enums are pinned
+    /// exactly by the `fm-transcript-*-cases` sdk-check claims
+    /// (PLATFORM_ASSUMPTIONS.md §13.6, P52-F3), so the next added, removed,
+    /// or reordered case goes red in the drift check before it reaches an
+    /// adopter's build.
     init(request: LanguageModelExecutorGenerationRequest) {
         var texts: [String] = []
         var unscannable = 0

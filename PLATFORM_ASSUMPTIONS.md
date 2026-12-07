@@ -146,7 +146,8 @@ Tainlock's pending-action path.
 claim: appintents-foreground-continuable-extension-unavailable
 module: AppIntents
 platform: ios
-verified-sdk: 26.5
+verified-sdk: 27.2
+since-sdk: 26.5
 expect: present
 regex: @available\(iOSApplicationExtension, unavailable\)\n(@available\([^\n]*\)\n)*public protocol ForegroundContinuableIntent
 match: deprecated: 26.0
@@ -343,10 +344,12 @@ modifiers), the `LanguageModel` + `LanguageModelExecutor` protocols, and
 history; the machine claims below watch the 27.0 presence.
 
 - **Confidence:** DOCUMENTED — by both SDKs' own swiftinterfaces, which are
-  compiler-enforced API contracts. What the 27.0 **beta** surface implies
-  about the 27.0 **release** is INFERRED (betas move); the claims below are
-  scoped `since-sdk: 27.0` so CI re-verifies them the day its toolchain
-  reaches 27.
+  compiler-enforced API contracts. First recorded against the 27.0 **beta 4**
+  interface; every claim below was re-verified against the **27.2 release**
+  SDK (Xcode 27.2, build 27B52) on 2026-12-06 and holds there, so the
+  surface is no longer a beta's. 27.0 GA and 27.1 SDKs were not available
+  to check: the record is beta 4 and 27.2, nothing in between. Each claim
+  keeps `since-sdk: 27.0` as its floor and records `verified-sdk: 27.2`.
 - **Where the code touches it:** `TainlockFM/ModelHandoffBoundary.swift`
   (built in **configuration-level mode**: it gates the HOST'S own transport
   call — under 26.x because there was no interception point at all, and
@@ -369,15 +372,16 @@ history; the machine claims below watch the 27.0 presence.
 - **Tests:** `ModelHandoffGateTests`, `SessionStagingTests` (both
   SDK-independent), plus the sdk-check claims below in CI.
 - **Device checklist:**
-  - [ ] When Xcode 27 final ships: re-run
+  - [x] When Xcode 27 final ships: re-run
         `Scripts/check-platform-assumptions.py`, confirm the beta-4 surface
         below survived to release, and update `verified-sdk` on each claim.
+        Done against 27.2 (27B52), 2026-12-06 (P52 Part 1, P53 Item 3).
 
 ```sdk-check
 claim: fm-dynamic-profile-present-since-27
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: protocol DynamicProfile\b
@@ -389,7 +393,7 @@ match: func onToolCall
 claim: fm-language-model-executor-present-since-27
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: public protocol LanguageModel\b
@@ -400,7 +404,7 @@ regex: public protocol LanguageModelExecutor\b
 claim: fm-private-cloud-compute-model-present-since-27
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: class PrivateCloudComputeLanguageModel\b
@@ -442,7 +446,8 @@ deterministic input for a token-denominated budget.
 claim: fm-token-count-api-present
 module: FoundationModels
 platform: ios
-verified-sdk: 26.5
+verified-sdk: 27.2
+since-sdk: 26.5
 expect: present
 match: func tokenCount(for prompt: some PromptRepresentable) async throws
 match: @available(iOS 26.4, macOS 26.4, visionOS 26.4, *)
@@ -496,8 +501,10 @@ swiftinterfaces; every claim below is machine-checked):**
    claim that fails if a fourth mode ever ships.
 
 - **Confidence:** DOCUMENTED (swiftinterface) for every presence/absence
-  above, under **beta 4** — what survives to the 27.0 release is INFERRED,
-  which is precisely why these claims are in CI rather than in prose alone.
+  above. First established under **beta 4**; every claim below re-verified
+  against the **27.2 release** SDK (Xcode 27.2, build 27B52) on 2026-12-06
+  and holds. 27.0 GA and 27.1 were not available to check. An absence claim
+  remains an enumerated-spelling check, not a universal proof, on any SDK.
 - **Where the code touches it:** `Tainlock/Core/SystemSurfaceIngestion.swift`
   (system-tool output enters `.untrusted` with origin recorded — the P36 OCR
   rule generalized to every system-shipped tool whose content originates
@@ -514,15 +521,16 @@ swiftinterfaces; every claim below is machine-checked):**
   `InstructionChannelTests` (provenance, taint, deactivation gate), and the
   claims below in CI.
 - **Device checklist:**
-  - [ ] When Xcode 27 final ships: re-verify all claims below, bump each
+  - [x] When Xcode 27 final ships: re-verify all claims below, bump each
         `verified-sdk`, and build the 27-gated adapter glue against the
-        released interface.
+        released interface. Done against 27.2 (27B52), 2026-12-06: claims
+        hold; the glue did NOT build until P52-F1 was fixed (P53 Item 1).
 
 ```sdk-check
 claim: spotlight-search-tool-present-since-27
 module: _CoreSpotlight_FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 match: struct SpotlightSearchTool
@@ -534,7 +542,7 @@ match: struct FileSource
 claim: vision-system-tools-present-since-27
 module: _Vision_FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 match: struct OCRTool
@@ -545,7 +553,7 @@ match: struct BarcodeReaderTool
 claim: fm-dynamic-instructions-present-since-27
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: protocol DynamicInstructions\b
@@ -561,7 +569,8 @@ match: func onDeactivate
 claim: fm-skills-api-absent
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: absent
 regex: \bSkill\b
 match: allowsDeactivation
@@ -571,7 +580,8 @@ match: allowsDeactivation
 claim: fm-no-per-call-tool-decision-hook
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: absent
 match: ToolCallDecision
 match: ToolInvocationDecision
@@ -585,7 +595,7 @@ match: shouldCallTool
 claim: fm-tool-calling-mode-exactly-three-modes
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 match: struct ToolCallingMode
@@ -598,7 +608,7 @@ regex: static let disallowed: [^\n]*ToolCallingMode\n
 claim: fm-tool-calling-mode-no-fourth-mode
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: absent
 regex: static let (?!(?:allowed|required|disallowed):)\w+: [^\n]*\.ToolCallingMode\n
@@ -756,10 +766,37 @@ is built on exactly these observations:
    window should read `contextSize` at runtime), so there was no estimate to
    fold these numbers into.
 
-- **Confidence:** DOCUMENTED (swiftinterface) for 1–3 and the 4096 fallback
-  in 5; INFERRED for 4; MAINTAINER-VERIFIED device observations for the
-  concrete numbers in 5. All beta-scoped: what survives to the 27.0 release
-  is re-verified by CI the day the toolchain updates.
+6. **The request renderer enumerates the `Transcript` case lists, so their
+   exact shape is a build dependency, not just a screening one.**
+   `GuardedModelRequestContext(request:)` switches over `Transcript.Entry`,
+   `Transcript.Segment`, and `Transcript.Attachment`. Under the 27.2 SDK
+   (Xcode 27.2, build 27B52) they are, in declaration order:
+   - `Entry`: `instructions`, `prompt`, `toolCalls`, `toolOutput`,
+     `response`, `reasoning`, `data` (`data` is `@available(… 27.2 …)`);
+   - `Segment`: `text`, `structure`, `attachment`;
+   - `Attachment`: `image`, `data` (`data` is `@available(… 27.2 …)`);
+   all three `@nonexhaustive`. Both directions of change have already
+   happened once between beta 4 and 27.2: a REMOVED case
+   (`Segment.custom`) broke the build for every adopter (P52-F1), and ADDED
+   cases (`Entry.data`, `Attachment.data`) widened what the renderer could
+   not read (P52-F2). Neither was visible to this check, because no claim
+   covered the case lists (P52-F3). The three `fm-transcript-*-cases` claims
+   below pin each body EXACTLY — every case in order, availability
+   attributes allowed between them, and a non-case member immediately after
+   the last — so an added, removed, or reordered case goes red here before
+   an adopter's build or the renderer's coverage finds it. The renderer
+   names only the cases present in every SDK it compiles against, and gates
+   the 27.2-only `data` arms on `canImport(FoundationModels, _version:
+   2.1.14)` — the module version the 27.2 SDK ships on every platform
+   (beta 4: 2.0.6x; 26.5: 1.5.2).
+
+- **Confidence:** DOCUMENTED (swiftinterface) for 1–3, 6, and the 4096
+  fallback in 5; INFERRED for 4; MAINTAINER-VERIFIED device observations for
+  the concrete numbers in 5. First established against the 27.0 beta 4
+  interfaces; every claim below re-verified against the 27.2 release SDK
+  (Xcode 27.2, build 27B52) on 2026-12-06, and the request shape in 1 is
+  unchanged there apart from what 6 records (P52 found `metadata` changed
+  type to `[String: GeneratedContent]`; it is still not screened).
 - **Where the code touches it:** `TainlockFM/GuardedLanguageModel.swift`
   (the decorator + request rendering; compile-gated on
   `canImport(_CoreSpotlight_FoundationModels)` as the SDK-27 discriminator —
@@ -775,9 +812,10 @@ is built on exactly these observations:
   `GuardedTool` remains the per-call gate either way; if the channel gains
   readers (2 changes), the pinned empty-body claim fires and inbound
   inspection becomes possible work, with nothing shipped today invalidated.
-- **Tests:** `GuardedModelBoundaryTests` (M1–M11; M7 pins the write-only
-  streaming gap as observable behavior), `GuardedLanguageModelTests`
-  (conformance + rendering, compile-gated), `ToolCallEquivalenceTests`.
+- **Tests:** `GuardedModelBoundaryTests` (M1–M13; M7 pins the write-only
+  streaming gap as observable behavior, M13 the typed-data textual rule),
+  `GuardedLanguageModelTests` (conformance + rendering, every 27.2 `Segment`
+  case, and the 27.2 data payloads — compile-gated), `ToolCallEquivalenceTests`.
 - **Device checklist:**
   - [ ] On an iOS/macOS 27 device: drive a `TainlockGuardedModel`-wrapped
         session with a tool-calling turn and confirm each loop iteration
@@ -791,7 +829,7 @@ is built on exactly these observations:
 claim: fm-executor-request-carries-full-context
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: public struct LanguageModelExecutorGenerationRequest : Swift(\.|::)Sendable \{
@@ -805,7 +843,7 @@ match: public var contextOptions:
 claim: fm-executor-channel-write-only
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 # The EMPTY public bodies of Event and Action are the claim: constructors
@@ -821,7 +859,7 @@ regex: public struct Action : Swift(\.|::)Sendable \{\n  \}
 claim: fm-executor-channel-no-reader-spellings
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: absent
 # Enumerated reader spellings, not a universal proof (same standing as
@@ -835,7 +873,7 @@ regex: Event \{\n  public var
 claim: fm-session-accepts-custom-language-model
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: init\(model: some LanguageModel
@@ -847,13 +885,59 @@ regex: func prewarm\(model: Self\.Model, transcript:
 claim: fm-context-size-dynamic-with-4096-fallback
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: present
 # The pre-27 fallback literal compiled into the back-deployed accessor —
 # the one context-size fact the interface can prove. The live 27 values
 # (8,192 on-device / 32,768 PCC) are runtime observations; see the entry.
 regex: var contextSize: Swift(\.|::)Int
 match: return 4096
+```
+
+```sdk-check
+claim: fm-transcript-entry-cases
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.2
+expect: present
+# Pins the Transcript.Entry BODY exactly (§13.6): every case, in declaration order,
+# @available lines allowed between them, and a non-case `public` member
+# immediately after the last. An added, removed, or reordered case breaks
+# the match. If this fires, update the renderer's Entry switch and §13.6 together;
+# do not just re-pin.
+regex: public enum Entry : Swift(\.|::)Sendable, Swift(\.|::)Identifiable, Swift(\.|::)Equatable \{\n(?:    @available\([^\n]*\)\n)*    case instructions\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case prompt\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case toolCalls\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case toolOutput\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case response\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case reasoning\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case data\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    public\b
+```
+
+```sdk-check
+claim: fm-transcript-segment-cases
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.2
+expect: present
+# Pins the Transcript.Segment BODY exactly (§13.6): every case, in declaration order,
+# @available lines allowed between them, and a non-case `public` member
+# immediately after the last. An added, removed, or reordered case breaks
+# the match. This is the claim that would have caught P52-F1
+# (beta 4's `case custom`, removed by 27.2).
+regex: public enum Segment : Swift(\.|::)Sendable, Swift(\.|::)Identifiable, Swift(\.|::)Equatable \{\n(?:    @available\([^\n]*\)\n)*    case text\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case structure\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case attachment\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    public\b
+```
+
+```sdk-check
+claim: fm-transcript-attachment-cases
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.2
+expect: present
+# Pins the Transcript.Attachment BODY exactly (§13.6): every case, in declaration order,
+# @available lines allowed between them, and a non-case `public` member
+# immediately after the last. An added, removed, or reordered case breaks
+# the match. An added attachment kind is unscannable until
+# the renderer names it — re-check P52-F2's textual rule against it.
+regex: public enum Attachment : Swift(\.|::)Sendable, Swift(\.|::)Equatable \{\n(?:    @available\([^\n]*\)\n)*    case image\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    case data\([^\n]*\)\n(?:    @available\([^\n]*\)\n)*    public\b
 ```
 
 ---
@@ -953,7 +1037,7 @@ assumptions ledger, and was F-21's actual complaint.
 claim: fm-transcript-error-handling-policy-and-context-options
 module: FoundationModels
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
 since-sdk: 27.0
 expect: present
 regex: public struct TranscriptErrorHandlingPolicy
@@ -1042,7 +1126,8 @@ behind the App Intents gate integration):
 claim: appintents-authentication-policy-exactly-three-cases
 module: AppIntents
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: present
 # Pins the enum BODY: three cases in declaration order, immediately followed
 # by a non-case member — a fourth case would break the regex, not just add.
@@ -1054,7 +1139,8 @@ regex: static var authenticationPolicy: AppIntents(\.|::)IntentAuthenticationPol
 claim: appintents-risk-based-confirmation-surface
 module: AppIntents
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: present
 # The unconditional form (what a Tainlock-demanded confirmation maps to) and
 # the conditions form (what the system may skip) both ship.
@@ -1068,7 +1154,8 @@ regex: public static let lowConfidenceSource: AppIntents(\.|::)ConfirmationCondi
 claim: appintents-confirmation-conditions-single-condition
 module: AppIntents
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: absent
 # No second ConfirmationConditions member: a new condition (e.g. a
 # risk-derived one) would surface here and this entry gets re-examined.
@@ -1079,7 +1166,8 @@ regex: public static let (?!lowConfidenceSource)\w+: AppIntents(\.|::)Confirmati
 claim: appintents-no-schema-risk-metadata
 module: AppIntents
 platform: ios
-verified-sdk: 27.0
+verified-sdk: 27.2
+since-sdk: 27.0
 expect: absent
 # Enumerated candidate spellings, not a universal proof (same standing as
 # fm-no-per-call-tool-decision-hook). Deliberately NOT a bare `destructive`:

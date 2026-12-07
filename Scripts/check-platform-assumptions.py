@@ -561,6 +561,84 @@ public struct ToolMode {
 }
 """
 
+# P52-F3 — the claims that pin the Transcript case lists, and a hand-written
+# copy of the 27.2 bodies they pin (spelled as the 27.2 interface spells them:
+# `::`-qualified, four-space members, availability lines between cases).
+TRANSCRIPT_CASE_CLAIMS = (
+    "fm-transcript-entry-cases",
+    "fm-transcript-segment-cases",
+    "fm-transcript-attachment-cases",
+)
+
+TRANSCRIPT_FIXTURE_272 = """\
+// fixture swiftinterface — hand-written for the self-test from the 27.2
+// (27B52) FoundationModels interface, not Apple's file
+extension FoundationModels::Transcript {
+  @nonexhaustive public enum Entry : Swift::Sendable, Swift::Identifiable, Swift::Equatable {
+    case instructions(FoundationModels::Transcript.FoundationModels::Instructions)
+    case prompt(FoundationModels::Transcript.FoundationModels::Prompt)
+    case toolCalls(FoundationModels::Transcript.FoundationModels::ToolCalls)
+    case toolOutput(FoundationModels::Transcript.FoundationModels::ToolOutput)
+    case response(FoundationModels::Transcript.FoundationModels::Response)
+    @available(iOS 27.0, macOS 27.0, visionOS 27.0, watchOS 27.0, *)
+    @available(tvOS, unavailable)
+    case reasoning(FoundationModels::Transcript.FoundationModels::Reasoning)
+    @available(iOS 27.2, macOS 27.2, visionOS 27.2, watchOS 27.2, *)
+    @available(tvOS, unavailable)
+    case data(FoundationModels::Transcript.FoundationModels::DataEntry)
+    public static func == (a: FoundationModels::Transcript.FoundationModels::Entry, b: FoundationModels::Transcript.FoundationModels::Entry) -> Swift::Bool
+  }
+}
+extension FoundationModels::Transcript {
+  @nonexhaustive public enum Segment : Swift::Sendable, Swift::Identifiable, Swift::Equatable {
+    case text(FoundationModels::Transcript.FoundationModels::TextSegment)
+    case structure(FoundationModels::Transcript.FoundationModels::StructuredSegment)
+    @available(iOS 27.0, macOS 27.0, visionOS 27.0, watchOS 27.0, *)
+    @available(tvOS, unavailable)
+    case attachment(FoundationModels::Transcript.FoundationModels::AttachmentSegment)
+    @available(macOS 26.0, iOS 26.0, watchOS 27.0, visionOS 26.0, *)
+    @available(tvOS, unavailable)
+    public typealias ID = Swift::String
+  }
+}
+extension FoundationModels::Transcript {
+  @nonexhaustive public enum Attachment : Swift::Sendable, Swift::Equatable {
+    case image(FoundationModels::Transcript.FoundationModels::ImageAttachment)
+    @available(iOS 27.2, macOS 27.2, visionOS 27.2, watchOS 27.2, *)
+    @available(tvOS, unavailable)
+    case data(FoundationModels::Transcript.FoundationModels::DataAttachment)
+    public static func == (a: FoundationModels::Transcript.FoundationModels::Attachment, b: FoundationModels::Transcript.FoundationModels::Attachment) -> Swift::Bool
+  }
+}
+"""
+
+# One removal per claim — each a line that exists in the fixture exactly once.
+TRANSCRIPT_REMOVALS = (
+    ("fm-transcript-entry-cases",
+     "    case prompt(FoundationModels::Transcript.FoundationModels::Prompt)\n"),
+    ("fm-transcript-segment-cases",
+     "    case structure(FoundationModels::Transcript.FoundationModels::StructuredSegment)\n"),
+    ("fm-transcript-attachment-cases",
+     "    case image(FoundationModels::Transcript.FoundationModels::ImageAttachment)\n"),
+)
+
+
+def transcript_case_claim_blocks():
+    """The real document's Transcript case-list claim blocks, verbatim, keyed
+    by claim id — so the self-test replays what CI checks, not a copy."""
+    try:
+        text = (Path(__file__).resolve().parent.parent / DOCUMENT).read_text()
+    except OSError:
+        return {}
+    blocks = {}
+    for match in re.finditer(r"```sdk-check\n(.*?)\n```", text, re.S):
+        body = match.group(1)
+        claim = re.search(r"^claim: (\S+)$", body, re.M)
+        if claim and claim.group(1) in TRANSCRIPT_CASE_CLAIMS:
+            blocks[claim.group(1)] = body
+    return blocks
+
+
 def fixture_doc(block):
     return f"""# Platform assumptions (fixture)
 
@@ -582,6 +660,30 @@ def self_test():
     """Prove the check fires. Each case names the property it pins; a guard
     nobody has watched fail is a claim, not a check."""
     failures = []
+
+    def transcript_case(name, doc_text, interface_text, expect_exit,
+                        expect_in_output):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "interfaces"
+            root.mkdir()
+            (root / "FoundationModels.swiftinterface").write_text(interface_text)
+            (root / "sdk-version.txt").write_text("27.2\n")
+            doc = Path(tmp) / DOCUMENT
+            doc.write_text(doc_text)
+            import io
+            buffer = io.StringIO()
+            try:
+                code = run_check(doc, SDKResolver(interface_root=str(root)),
+                                 out=buffer)
+            except HarnessError as exc:
+                code = EXIT_HARNESS
+                print(f"HARNESS-BROKEN: {exc}", file=buffer)
+            output = buffer.getvalue()
+            if code != expect_exit or expect_in_output not in output:
+                failures.append(f"{name}: expected exit {expect_exit} with "
+                                f"{expect_in_output!r}, got {code}\n{output}")
+            else:
+                print(f"  self-test PASS: {name}")
 
     def case(name, doc_text, expect_exit, interface_present=True,
              expect_in_output=None, developer_dir=None, interface_root=None,
@@ -702,6 +804,42 @@ def self_test():
          fixture_doc(accurate_present), EXIT_HARNESS,
          interface_root="/nonexistent/tainlock-self-test",
          expect_in_output="HARNESS-BROKEN")
+
+    # P52-F3: the Transcript case-list claims, replayed VERBATIM from the
+    # real document against a hand-written copy of the 27.2 enum bodies.
+    # The accurate copy must verify (so the removals below cannot pass
+    # vacuously), and each copy with ONE case removed must fire its claim —
+    # the removal shape is P52-F1 exactly (beta 4's `Segment.custom` gone in
+    # 27.2), and nothing watched for it. A claim missing from the document
+    # fails here too: the self-test cannot be satisfied by deleting the
+    # claims it exists to prove.
+    transcript_claims = transcript_case_claim_blocks()
+    for claim_id in TRANSCRIPT_CASE_CLAIMS:
+        if claim_id not in transcript_claims:
+            failures.append(f"{claim_id}: claim block missing from {DOCUMENT} "
+                            f"— the P52-F3 guard has nothing to replay")
+    if len(transcript_claims) == len(TRANSCRIPT_CASE_CLAIMS):
+        blocks = "\n```\n\n```sdk-check\n".join(
+            transcript_claims[c] for c in TRANSCRIPT_CASE_CLAIMS)
+        doc = fixture_doc(blocks)
+        transcript_case("the real Transcript case-list claims verify against "
+                        "an accurate 27.2 fixture", doc,
+                        TRANSCRIPT_FIXTURE_272, EXIT_OK, "3 verified, 0 drift")
+        for claim_id, removed in TRANSCRIPT_REMOVALS:
+            mutated = TRANSCRIPT_FIXTURE_272.replace(removed, "", 1)
+            if mutated == TRANSCRIPT_FIXTURE_272:
+                failures.append(f"fixture has no line {removed!r} to remove")
+                continue
+            transcript_case(f"{claim_id} FIRES when one case is removed "
+                            f"({removed.strip()})", doc, mutated, EXIT_DRIFT,
+                            f"[DRIFT] {claim_id}")
+        added = TRANSCRIPT_FIXTURE_272.replace(
+            "    case attachment(FoundationModels::Transcript.FoundationModels::AttachmentSegment)\n",
+            "    case attachment(FoundationModels::Transcript.FoundationModels::AttachmentSegment)\n"
+            "    case custom(any FoundationModels::Transcript.FoundationModels::CustomSegment)\n", 1)
+        transcript_case("fm-transcript-segment-cases FIRES when a case is added "
+                        "(beta 4's `custom`, the other direction)", doc, added,
+                        EXIT_DRIFT, "[DRIFT] fm-transcript-segment-cases")
 
     manual_only = """# Platform assumptions (fixture)
 
