@@ -532,6 +532,38 @@ every sdk-check claim below is machine-checked):**
        transform again received the full history (4 entries), and the
        session transcript kept all 5 entries. The rewrite did not persist,
        as Apple states.
+     - P55, 2026-12-09 (same build, model and tool), with a 400 ms sleep in
+       the hook and 300 ms in the body so overlaps are visible:
+       - **Hook order:** `onPrompt` → `historyTransform` → model →
+         `onToolCall` → body → `onToolOutput` → `historyTransform` →
+         `onResponse`. `Transcript.ToolCall.id` is the same string in
+         `onToolCall`, in `onToolOutput` (both the call and `ToolOutput.id`)
+         and in the transcript entries. Two chained `onToolCall` modifiers
+         both run, the first-applied first.
+       - **Parallel tool calls run their hooks CONCURRENTLY.** Asked for
+         three notes, the model issued three calls in one step in 4 of 4
+         runs (one driven from `@MainActor`): the three `onToolCall`
+         closures started together, ALL finished before ANY body started,
+         then the three bodies ran concurrently, then the three
+         `onToolOutput` closures.
+       - **A refusal does not stop admitted siblings from starting.** With
+         one of three parallel calls refused (3 of 3 runs), the refused
+         call's body never ran, but the two admitted siblings' bodies
+         STARTED, and `respond` threw `ToolCallError` at once. Neither
+         sibling logged completion: they were cancelled mid-`Task.sleep`.
+         A body that does not honour cancellation would run to completion,
+         and no `onToolOutput` fires for it, because the turn has ended.
+       - **A throwing body:** `onToolOutput` does NOT fire (2 of 2), and
+         `respond` throws `ToolCallError` wrapping the body's error.
+       - **`historyTransform` runs on a background thread**, never the main
+         thread, including when the session is driven from `@MainActor`;
+         the thread varies between calls.
+       - **The body receives the arguments the hook saw:** the hook's
+         `arguments.jsonString` equalled the body's
+         `arguments.generatedContent.jsonString` in all 14 calls observed.
+       - A throw in `onToolOutput` ends the turn (the error itself, not
+         wrapped) and the transcript rolls back, so that output never
+         reaches the model.
    - **Its shape as a control:** a binary veto that **ends the turn**. The
      caller's `respond` throws; the model is not told "denied" and does not
      continue. There is no verdict to return, so confirm, authenticate,
@@ -604,6 +636,16 @@ every sdk-check claim below is machine-checked):**
            prompts, then read `session.transcript.count`. Expected if the
            rewrite is per-inference only: the turn-2 transform input is the
            full history, and the transcript keeps every entry.
+        7. Parallel calls (P55): prompt for three notes "one tool call each",
+           with a 400 ms sleep in the hook and 300 ms in the body, logging
+           timestamps. Record whether the hooks overlap and whether any body
+           starts before every hook has returned. Repeat with the hook
+           throwing for one of the three: record which bodies START (the
+           admitted siblings did on 27.2.1) and whether they complete.
+        8. A throwing body: record whether `onToolOutput` fires (it did not).
+        9. In the transform, record `Thread.isMainThread` (false) and compare
+           the hook's `arguments.jsonString` with the body's
+           `arguments.generatedContent.jsonString` (equal in all 14 calls).
         Record the platform, OS build, model, and counts in item 4.
 
 ```sdk-check
@@ -669,6 +711,53 @@ match: ToolCallApproval
 match: shouldInvokeTool
 match: willInvokeTool
 match: shouldCallTool
+```
+
+# The hook SHAPES TainlockProfileHooks is built on (P55). Each regex pins the
+# exact closure type: an `async` historyTransform, a hook that stops
+# throwing, or a changed parameter list goes red here before the adapter
+# silently changes meaning.
+```sdk-check
+claim: fm-ontoolcall-signature
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.0
+expect: present
+regex: func onToolCall\(@_inheritActorContext perform action: nonisolated\(nonsending\) sending @escaping \((FoundationModels(\.|::))?Transcript\.(FoundationModels(\.|::))?ToolCall\) async throws -> Swift(\.|::)Void\)
+```
+
+```sdk-check
+claim: fm-ontooloutput-signature
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.0
+expect: present
+regex: func onToolOutput\(@_inheritActorContext perform action: nonisolated\(nonsending\) sending @escaping \((FoundationModels(\.|::))?Transcript\.(FoundationModels(\.|::))?ToolCall, (FoundationModels(\.|::))?Transcript\.(FoundationModels(\.|::))?ToolOutput\) async throws -> Swift(\.|::)Void\)
+```
+
+# Synchronous and non-throwing: `]) -> [` with nothing between, so an
+# `async` or `throws` transform fails the match.
+```sdk-check
+claim: fm-historytransform-sync-nonthrowing
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.0
+expect: present
+regex: func historyTransform\(_ transform: @escaping \(\[(FoundationModels(\.|::))?Transcript\.(FoundationModels(\.|::))?Entry\]\) -> \[(FoundationModels(\.|::))?Transcript\.(FoundationModels(\.|::))?Entry\]\)
+```
+
+```sdk-check
+claim: fm-transcript-toolcall-and-output-members
+module: FoundationModels
+platform: ios
+verified-sdk: 27.2
+since-sdk: 27.0
+expect: present
+regex: public struct ToolCall : Swift(\.|::)Sendable, Swift(\.|::)Identifiable, Swift(\.|::)Equatable \{\n    public var id: Swift(\.|::)String\n    public var toolName: Swift(\.|::)String\n    public var arguments: (FoundationModels(\.|::))?GeneratedContent
+regex: public struct ToolOutput : Swift(\.|::)Sendable, Swift(\.|::)Identifiable, Swift(\.|::)Equatable \{\n    public var id: Swift(\.|::)String\n    public var toolName: Swift(\.|::)String\n    public var segments: \[(FoundationModels(\.|::))?Transcript\.(FoundationModels(\.|::))?Segment\]
 ```
 
 ```sdk-check
