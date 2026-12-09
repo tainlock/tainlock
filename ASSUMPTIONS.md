@@ -865,10 +865,12 @@ different mechanism with a different delivery guarantee.
 **If false** — the handoff boundary does not exist for that transport: no
 egress screen sees the outbound context, no policy row fires, nothing is
 audited. This is the handoff-specific instance of the general
-gate-bypass assumption, and it is structural: the shipping FoundationModels
-SDK has no server-model or handoff API to intercept
-(`PLATFORM_ASSUMPTIONS.md` §10), so the gate can only govern transports the
-host routes through it.
+gate-bypass assumption, and it is structural: Tainlock installs itself in no
+platform hook. The 26.x FoundationModels SDKs have no server-model or handoff
+API to intercept; the 27 SDKs ship `PrivateCloudComputeLanguageModel` and
+profile-level model switching, which Tainlock does not adapt
+(`PLATFORM_ASSUMPTIONS.md` §10, §13). So the gate can only govern transports
+the host routes through it.
 
 **Direction** — OPEN.
 

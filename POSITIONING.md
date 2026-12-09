@@ -19,23 +19,40 @@ value at a layer Apple has not occupied.
 ## What Apple shipped, and the gap
 
 At WWDC 2026 (Session 347, "Secure your app: mitigate risks to agentic
-features"), Apple named the risk and shipped **primitives**:
+features"), Apple named the risk and shipped **primitives**. What ships in
+iOS 27 (SDK 27.2, build 27B52; [PLATFORM_ASSUMPTIONS.md](PLATFORM_ASSUMPTIONS.md)
+§12–§14):
 
-- **Risk metadata on App Intents** — a way to *declare* that an intent is
-  sensitive.
-- **`.requiresAuthentication`** — an authentication demand on a locked device.
-- **Confirmation dialogs** — a way to ask the user before acting.
-- **Foundation Models seams** — `Transcript` and `Tool` as the real integration
-  points (the `historyTransform` / `onToolCall` hooks floated in talks do **not**
-  exist in the shipping 26.5 SDK).
+- **Risk metadata, internal to the system.** Apple's session says it is
+  "internal risk data that is assigned to all intents", assigned "when it
+  adopts a schema", and that the system combines it with dynamic state to
+  decide when to ask for a confirmation. It is not a developer surface:
+  AppIntents has no public field through which an app can read or set it
+  (absence verified on the 27.2 SDK, §14).
+- **`authenticationPolicy`** — the developer-facing control for a locked
+  device: a static declaration on the intent, which a schema can default and
+  an intent can only make stricter.
+- **Confirmation APIs** — `requestConfirmation()`, its conditions form
+  (`ConfirmationConditions.lowConfidenceSource`), and the system's own
+  risk-based confirmation driven by the metadata above.
+- **Foundation Models seams** — `Transcript` and `Tool` (26.x and 27); in 27,
+  the `LanguageModel`/`LanguageModelExecutor` model slot, and
+  `LanguageModelSession.DynamicProfile` modifiers, among them `onToolCall`
+  (a pre-execution veto: a throw means the tool never runs, which Apple
+  recommends for confirmations) and `historyTransform` (a per-inference
+  rewrite of what the model sees, which cannot refuse). The 26.x SDKs ship
+  neither hook (§10, §12 item 4).
 
-These are necessary and good. What Apple did **not** ship is the opinionated
-layer that turns primitives into an enforced boundary:
+These are necessary and good. None of them is provenance tracking, a policy
+engine, egress screening, or an evidence trail. What Apple did **not** ship is
+the opinionated layer that turns primitives into an enforced boundary:
 
 - a **deterministic policy engine** that combines capabilities and data
   provenance into a decision the model cannot influence;
 - **provenance tracking** (taint) that survives the model, storage, and the
   multimodal/agent-to-agent detours;
+- **egress screening** of what leaves the app or the device (canaries,
+  secrets, allowlisted destinations);
 - a **tamper-evident evidence trail** with exportable, standards-shaped
   audit records;
 - **fail-closed handling** of the awkward cases (a checkpoint required where no UI
@@ -141,7 +158,7 @@ displaced by it, because it operates one layer up:
 |---|---|---|
 | Richer intent risk metadata | Consume it as additional policy floor inputs (stricter-only) | Apple *declares* risk; Tainlock *decides and records* on it deterministically |
 | A first-party confirmation/auth flow improvement | Adopt it through the existing `TainlockHost` seam; delete any now-redundant shim | Tainlock never owned the UI; it owns the *decision to require it* |
-| Real `Transcript`/`Tool` interception hooks | Move the adapter onto the official hook; the gate is unchanged | The gate is deterministic Swift independent of the seam it is fed from |
+| Real `Transcript`/`Tool` interception hooks — **this has happened in iOS 27** (`onToolCall`, `historyTransform`; PLATFORM_ASSUMPTIONS.md §12 item 4) | ROADMAP, not shipped: an adapter that routes `onToolCall` through the gate. Today the per-call gate is the `GuardedTool` wrapper; the gate itself does not change | The gate is deterministic Swift independent of the seam it is fed from |
 | A platform provenance/taint concept | Bridge it in as trusted input; keep Tainlock's worst-in⇒out model as the fail-closed backstop | Platform provenance will be best-effort; a deterministic over-approximation still bounds the laundering it cannot see |
 | A platform audit/evidence facility | Anchor Tainlock's hash chain to it; export to it via `TainlockExport` | Tainlock's value is the *tamper-evident chain + policy attribution*, not the storage |
 

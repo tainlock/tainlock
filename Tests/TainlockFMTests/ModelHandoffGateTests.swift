@@ -5,9 +5,10 @@
 //
 //  Adversarial proof of the model-handoff boundary: a session's context
 //  leaving the device for a server model is an EGRESS event, gated before the
-//  transport runs. The shipping FoundationModels SDK (verified against the
-//  iOS 26.5 swiftinterface) has NO server-model, handoff, or escalation API,
-//  so the handoff these tests gate is the HOST's own transport call — the
+//  transport runs. The 26.x FoundationModels SDKs (verified against the
+//  iOS 26.5 swiftinterface) have NO server-model, handoff, or escalation API,
+//  and Tainlock adapts none of the 27 SDKs' model-switching surface, so the
+//  handoff these tests gate is the HOST's own transport call — the
 //  body closure stands in for it, and `ExecutionSpy` is the oracle for
 //  "content actually left".
 //
