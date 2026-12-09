@@ -229,6 +229,11 @@ COVERAGE = {
         "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
         "_version:": "xcode27",
     },
+    "Sources/TainlockExamples/ProfileHookExamples.swift": {
+        "os(iOS)": "xcode27",
+        "os(visionOS)": "xcode27",
+        "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
+    },
     "Tests/TainlockFMTests/ProfileHookAdaptersTests.swift": {
         "os(iOS)": "xcode27",
         "os(visionOS)": "xcode27",
