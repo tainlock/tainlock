@@ -13,8 +13,10 @@ data, ingests an attacker-controllable email body, and sends a message.
 ### 1. Install
 
 ```swift
-.package(url: "https://github.com/tainlock/tainlock.git", from: "0.1.0")
+.package(url: "https://github.com/tainlock/tainlock.git", from: "0.2.0")
 ```
+
+No release has been tagged yet, so this line resolves once the first tagged release exists.
 
 Add `Tainlock` (and `TainlockDetect` for the egress guard) to your target's
 dependencies. If your app drives a Foundation Models session or exposes App

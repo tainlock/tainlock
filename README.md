@@ -24,7 +24,7 @@ library.
 
 | | |
 |---|---|
-| Toolchain | **Swift 6.2 / Xcode 26** (the version CI pins is 26.4.1) |
+| Toolchain | Swift 6.2 or later. CI verifies two Xcode builds: **26.4.1** (every job) and **27.2, build 27B52** (a blocking lane: warnings-as-errors build, full suite, iOS Simulator slice). **Xcode 27.0 and 27.1 are untested**: the manual `sdk27-older-sdks` workflow that would check them has never been run. |
 | Platforms | iOS 17+ · macOS 14+ · visionOS 1+ · watchOS 10+ |
 | Foundation Models / App Intents paths | iOS 26+, gated behind `#if canImport(...)` — the core engine builds everywhere without them |
 | Dependencies | **none at runtime.** swift-syntax is used by the `@Guarded` macro plugin only, which is compile-time (see [`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md)) |
@@ -290,6 +290,8 @@ falsify the claims).
 ```swift
 .package(url: "https://github.com/tainlock/tainlock.git", from: "0.2.0")
 ```
+
+No release has been tagged yet, so this line resolves once the first tagged release exists.
 
 ## The thirty-second path
 

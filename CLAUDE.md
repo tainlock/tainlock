@@ -791,8 +791,12 @@ updates in the same commit.
 
 ## Toolchain & platform
 
-- Swift 6.2, Xcode 26 toolchain. **Swift Testing** (`@Test`/`@Suite`/`#expect`/
-  `#require`), never XCTest.
+- Swift 6.2 or later (tools version 6.2). Two toolchains are verified, the
+  same two "What CI compiles" names: Xcode **26.4.1** (every CI job) and Xcode
+  **27.2**, build `27B52` (the blocking `build-test-xcode27` lane). Locally,
+  26.5 is the system default and 27.2 is selected per command with
+  `DEVELOPER_DIR`. Xcode 27.0 and 27.1 are untested. **Swift Testing**
+  (`@Test`/`@Suite`/`#expect`/`#require`), never XCTest.
 - Targets: iOS 17+ / macOS 14+ / visionOS 1+ / watchOS 10+.
 - Foundation Models & App Intents code paths gate to iOS 26+ behind
   `#if canImport(...)`. The core engine must build on any supported platform.

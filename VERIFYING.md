@@ -124,11 +124,13 @@ Depend on an exact version and commit your app's `Package.resolved`, so the
 revision you verified is the revision you keep building:
 
 ```swift
-.package(url: "https://github.com/tainlock/tainlock.git", exact: "X.Y.Z")
+.package(url: "https://github.com/tainlock/tainlock.git", exact: "0.2.0")
 ```
 
-The pinned `revision` in your `Package.resolved` must match the tagged
-commit you verified in step 1 (`git rev-parse vX.Y.Z^{commit}`).
+No release has been tagged yet, so this line resolves once the first tagged release exists. Use the version you verified in step 1; `0.2.0` is the version this
+checkout declares (`TainlockVersion.library`). The pinned `revision` in your
+`Package.resolved` must match the tagged commit you verified in step 1
+(`git rev-parse vX.Y.Z^{commit}`).
 
 ## Honest limits
 
