@@ -1262,10 +1262,26 @@ behind the App Intents gate integration):
    knob: Tainlock can read it and lint over it, but cannot set or change it
    for an intent at decision time.
 2. **The default is `.alwaysAllowed`, which runs "at any time, including when
-   the device is locked"** (the SDK 27.0 swiftdoc doc-comment states both the
-   default and the locked-device semantics verbatim). An intent that declares
-   nothing is therefore invocable on a locked device — the premise of the
-   TLKA006 locked-device lint. `.requiresAuthentication` is satisfiable by
+   the device is locked", for an intent that declares no
+   `authenticationPolicy` and adopts no App Intents schema** (the SDK 27.0
+   swiftdoc doc-comment, and Apple's DocC for `AppIntent.authenticationPolicy`
+   read 2026-12-09, state both the default and the locked-device semantics).
+   Such an intent is invocable on a locked device — the premise of the TLKA006
+   locked-device lint. **An intent that adopts a schema is different:** WWDC26
+   Session 347 says it is assigned that schema's default policy, set
+   internally from the schema's sensitivity, and that an explicit declaration
+   may only make it stricter (a weaker one is a build error). The API
+   reference says none of this. The assignment is NOT visible through the
+   Swift `authenticationPolicy` property: the 27.2 interface declares it once
+   as a requirement and once as an unconditional default in `extension
+   AppIntent`, no schema protocol overrides it, and `@AppIntent(schema:)` adds
+   only conformances and `__appSchemaIntent`. So `IntentSchemaDefaults(reading:)`,
+   TLKA006 and TLK016 read an undeclared schema intent as `.alwaysAllowed`.
+   That misreading can only over-warn and understate the platform's floor;
+   the platform still enforces its own policy. A separate blind spot, not a
+   misreading: TLKA006 finds intents by their inheritance clause, so a schema
+   intent whose conformance only the macro supplies is not a candidate at
+   all, and the lint is silent on it. `.requiresAuthentication` is satisfiable by
    ANY unlocked device in a cross-device invocation (the doc-comment's
    example: an intent started on an unlocked Apple Watch runs on a locked
    iPhone with no further prompt); only `.requiresLocalDeviceAuthentication`
@@ -1325,6 +1341,14 @@ behind the App Intents gate integration):
   - [ ] `requestConfirmation(conditions: [.lowConfidenceSource])` from a
         direct in-app invocation: confirm the system may skip the dialog
         (the reason Tainlock-demanded confirmations must not use it).
+  - [ ] Compile an intent adopting a schema (for example
+        `@AppIntent(schema: .photos.deleteAssets)`) that declares no
+        `authenticationPolicy`, and read `authenticationPolicy` at run time.
+        Item 2 expects `.alwaysAllowed` (the generic default; the schema's
+        policy is applied outside the property). Unverified.
+  - [ ] On a locked iPhone, invoke that schema intent via Siri: record
+        whether the system demands unlock, i.e. the destructive schema's
+        real default. Session 347 implies it does; unverified.
 
 ```sdk-check
 claim: appintents-authentication-policy-exactly-three-cases

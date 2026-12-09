@@ -649,9 +649,16 @@ not demand — additive friction is always allowed).
 The locked device is the surface that makes `authenticationPolicy` load-
 bearing: the platform default is `.alwaysAllowed`, which runs **including
 when the device is locked** (PLATFORM_ASSUMPTIONS.md §14 — the default is
-pinned by an executable test, the semantics by the SDK's own documentation),
-so an attacker with physical possession can invoke a destructive intent via
-Siri without unlocking anything. And `.requiresAuthentication` is weaker than
+pinned by an executable test, the semantics by the SDK's own documentation).
+For such an intent, an attacker with physical possession can invoke a
+destructive intent via Siri without unlocking anything. That default is for
+an intent that adopts no App Intents schema. A schema-adopting intent is
+assigned its schema's default policy (WWDC26 Session 347), invisibly to the
+Swift property, so the controls below read an undeclared one as
+`.alwaysAllowed`: that misreading can only over-warn. Separately, the static
+lint finds intents by their inheritance clause, so a schema intent whose
+conformance only the `@AppIntent(schema:)` macro supplies is not seen at all
+(§14 item 2). And `.requiresAuthentication` is weaker than
 it reads: in a cross-device invocation ANY unlocked device satisfies it — an
 unlocked Watch runs the intent on a locked iPhone. The controls here are a
 deliberate static/runtime PAIR, not duplicates: the `tainlock-audit`
