@@ -282,6 +282,24 @@ swiftinterface; pinned by test so it can never silently look closed):
   text form.
 - **`generationOptions`** (SDK/host configuration, not session content), and
   anything below the wrapped executor.
+- **The screen acts on the per-inference VIEW, not the stored transcript.**
+  The executor request carries the history after any `historyTransform`
+  (PLATFORM_ASSUMPTIONS.md §12b; probed on macOS 27.2.1 with the on-device
+  model). On-device, the ratchet records what the model read: text a
+  transform removes is not scanned until some later view carries it, and
+  text it inserts is. Off-device, the egress screen inspects the view, so a
+  host that redacts inside `historyTransform` is screened on the redacted
+  text while the unredacted text stays in the session transcript. That is
+  correct only if the server executor sends the request it is given and
+  nothing else — **an inference, not verified against PCC or any third-party
+  executor** (ASSUMPTIONS.md B22).
+- **Rewrite lines can crowd the session log (named limit).** A per-inference
+  view, such as a rolling window, makes every inference look like a rewrite,
+  so the boundary logs a rewrite line each time, tool-loop iterations
+  included. `exposureLog` is capped at 256 entries, oldest dropped and the
+  drop counted, so in a long session those lines can push older evidence
+  lines out of the log. Signal sets, exposure and the audit chain are
+  unaffected. Left as is in P54; limiting it is a behaviour change.
 - **The coarse `ToolCallingMode` kill-switch is not the per-call gate.**
   `SessionToolPosture` derives the per-*request* `allowed`/`disallowed`
   posture (it structurally cannot emit `.required`); the per-*call* decision
@@ -518,6 +536,19 @@ adds the two escape hatches and the visibility:
   (fresh segments without growth — the steady-state rolling window included)
   and logs them; and **Assurance TLK017** warns when a profile declares
   compaction with no declared carry-forward.
+
+**Two kinds of compaction, and which one launders.** From
+`foundation-models-utilities` 1.1.0, `rollingWindow` and
+`droppingCompletedToolCalls` are per-inference `historyTransform` VIEWS: they
+hide entries from one inference and remove nothing from the session
+transcript (WWDC26 Session 347; observed on macOS 27.2.1; PLATFORM_ASSUMPTIONS.md
+§12b). `summarizeHistory` still REPLACES the stored history, and that
+replacement is the laundering channel this section is about. **TLK017 and
+`recordCompaction` over-warn** for a host on 1.1.0 or later: they still treat
+the two views as compaction, so the warning and the log line overstate what
+happened. That is deliberate and costs nothing in taint. A host pinned to an
+older package version still gets the history-rewriting behaviour, and
+Tainlock cannot see which version a host links.
 
 **A defect this review closed (2026-08).** The exposure-generation advance on a
 first-seen injection marker used to fire only on the `expose` path;

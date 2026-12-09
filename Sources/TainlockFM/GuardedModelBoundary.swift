@@ -198,6 +198,16 @@ public struct GuardedModelRequestContext: Sendable {
 /// per-segment feed missed it (pinned by `GuardedModelBoundaryTests` M12).
 /// This ledger only advances the session ratchet's coverage; it is never the
 /// sole screen on an egress.
+///
+/// **What it sees is the per-inference VIEW.** The executor request carries
+/// the history after any `historyTransform` (PLATFORM_ASSUMPTIONS.md §12b,
+/// observed on macOS 27.2.1). So text a transform REMOVES is not scanned
+/// here until some later view carries it, and text a transform INSERTS is
+/// scanned once per distinct content (a constant insertion costs one scan
+/// for the session; text that varies per inference costs one bounded scan
+/// per inference, tool-loop iterations included). This matches the
+/// ratchet's rule — it records what the model read — and the egress screen
+/// likewise inspects exactly the view that leaves.
 actor TranscriptScanLedger {
     static let maxRememberedSegments = 4096
 
@@ -359,18 +369,30 @@ public struct GuardedModelBoundary: Sendable {
         // must not raise the ratchet, and `expose` at the current level
         // cannot; detection is label-independent regardless).
         let admission = await ledger.admitting(context.transcriptSegments)
-        // A transcript that changed WITHOUT growing was compacted or
-        // rewritten (a rolling window in steady state, a summarization
-        // splice, a trim). Legibility only — no gating change: exposure and
-        // signals are session-scoped, so the rewrite carried them already.
-        // The log line is what lets an auditor line the session's taint up
-        // against a transcript that no longer shows where it came from.
+        // A request history that changed WITHOUT growing was compacted,
+        // rewritten, or transformed for this inference (a summarization
+        // splice, a trim, or a `historyTransform` view such as a steady-state
+        // rolling window — the executor request carries the VIEW, not the
+        // session's stored transcript; PLATFORM_ASSUMPTIONS.md §12b).
+        // Legibility only — no gating change: exposure and signals are
+        // session-scoped, so the rewrite carried them already. The log line
+        // is what lets an auditor line the session's taint up against a
+        // transcript that no longer shows where it came from.
+        //
+        // NAMED LIMIT: a per-inference view fires this on EVERY inference,
+        // tool-loop iterations included, and the session's `exposureLog` is
+        // capped (oldest dropped, the drop counted). A long session under a
+        // rolling window can push older evidence lines out of that log. The
+        // signal sets and the audit chain are unaffected; only the log's
+        // reach back in time shrinks. Left as is (P54): rate-limiting it is a
+        // behaviour change for separate work.
         if admission.rewriteObserved {
             await session.noteSessionEvent(
                 "transcript-rewrite observed (guarded-model boundary): "
                     + "\(context.transcriptSegments.count) segment(s), "
-                    + "\(admission.fresh.count) unseen, no growth — history was "
-                    + "compacted or rewritten; taint is session-scoped and carried")
+                    + "\(admission.fresh.count) unseen, no growth — the request's "
+                    + "history was compacted, rewritten, or transformed for this "
+                    + "inference; taint is session-scoped and carried")
         }
         let fresh = admission.fresh
         if !fresh.isEmpty {

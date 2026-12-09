@@ -437,7 +437,12 @@ public enum Assurance {
             // so carry-forward that is conditional on "the summarizer ran" is
             // the same bug. HEURISTIC, honestly labelled: this check sees the
             // declared profile, not the actual compaction path. Warning,
-            // never error.
+            // never error. It OVER-WARNS for hosts on foundation-models-
+            // utilities 1.1.0+, where rollingWindow/droppingCompletedToolCalls
+            // are per-inference views that remove nothing from the session
+            // (PLATFORM_ASSUMPTIONS.md §12b); kept, because hosts on older
+            // package versions still get the history-rewriting behaviour and
+            // this check cannot tell which version is linked.
             if p.compactsSessionHistory && !p.carriesTaintAcrossCompaction {
                 out.append(.init(code: "TLK017", severity: .warning,
                     message: "Heuristic: the session's history is compacted (dropped tool calls, rolling window, or summarization) with no declared taint carry-forward — a summary of untrusted content re-enters as clean-looking first-party text, and a session rebuilt from the compacted transcript starts blind (compaction laundering; the trigger is attacker-influenceable, so carry-forward must be unconditional). Keep one ModelSessionTaint across every transform, record each pass via recordCompaction, fold summaries back with ingestSummary, and derive any follow-on session's taint with ModelSessionTaint.stage(inheriting:). This check keys on the declared profile, not observed compaction.",

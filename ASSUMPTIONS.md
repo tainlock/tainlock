@@ -113,6 +113,7 @@ compromised."; `CLAUDE.md` principle 1.
 | B19 | The consent flood window sees the prompts the user actually experienced | OPEN (bounded) | it counts checkpoints from `guardAction` calls wiring a `ConsentCheck` against THAT registry; prompts on other paths or other registries are invisible to it. `AnomalyDetector.confirmationFlood` watches the whole audit stream as the evidence-side twin |
 | B20 | A `TainlockHost` implementation never traps or blocks in a member the gate calls | OPEN | **none — nothing enforces it and no runtime probe is possible**; the contract is documented on the protocol, and static rule TLKA008 is proposed, not built |
 | B21 | Hosts keep contact PII and shapeless secrets out of model request/entry metadata | OPEN | metadata (27.2) is injection-scanned and egress-screened for canaries and card/IBAN/API-key/JWT/e-mail — **not** phone numbers, postal addresses, or the entropy tier, because those misread ordinary ids and timestamps. A phone number or an unknown-format secret placed in metadata leaves unflagged (P52-F6; pinned by M15) |
+| B22 | A server-side model executor sends the request it is given — the per-inference view the decorator screened, and nothing else | OPEN | **none in-process** — Tainlock cannot see below the wrapped executor. Observed only on-device: the executor request carries the `historyTransform` view, and the egress screen inspects that view. No PCC or third-party run was made (P54) |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -1217,6 +1218,38 @@ handoff into a refusal. The maintainer chose the narrower screen over that
 friction. `TainlockFM/GuardedModelBoundary.swift`,
 `TainlockFM/ModelHandoffBoundary.swift` (`HandoffEgressInspector`),
 `TainlockDetect/OutputGuard.swift` (`metadataFindings`).
+
+#### B22 — A server executor sends the request it is given
+
+> When `TainlockGuardedModel` wraps a server-side model (Private Cloud Compute
+> or a third-party `LanguageModel`), the wrapped executor transmits the
+> `LanguageModelExecutorGenerationRequest` it receives — the per-inference
+> view after any `historyTransform` — and does not reach back for the
+> session's stored transcript or other session state.
+
+**If false** — the egress screen inspected one payload and another left. The
+screen runs on the request the executor receives (P54, observed on macOS
+27.2.1 with the on-device model: a transform that rewrote a canary out of the
+history let the PCC-classed handoff through, and the control without the
+transform was refused). A host that redacts inside `historyTransform` is
+screened on the REDACTED text while the unredacted text stays in the session
+transcript. If an executor sent that stored transcript instead, the unredacted
+text would leave unscreened.
+
+**Direction** — OPEN.
+
+**Compensating control** — none in-process: Tainlock cannot see below the
+wrapped executor (THREAT_MODEL.md's model-slot section already names
+"anything below the wrapped executor" as out of scope, and a dishonest
+provider is not bounded by the screen). The request value is the only input
+the executor protocol hands it, which is why this is plausible; it is not
+verified. Hosts that must not send unredacted text should keep it out of the
+stored transcript, not only out of the view.
+
+**Source** — P54 probe (scratch package, `TainlockGuardedModel` over a
+recording model over `SystemLanguageModel`, macOS 27.2.1 26B131, 2026-12-09);
+PLATFORM_ASSUMPTIONS.md §12b. No PCC or third-party executor was run.
+
 ---
 
 ## C. Adversary model assumptions

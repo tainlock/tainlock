@@ -735,25 +735,44 @@ boundary is built for.
 
 ## 12b. History-compaction modifiers ship in a SwiftPM package, not the SDK
 
-**Assumption (established 2026-08-10; MANUAL — no swiftinterface form):**
-Apple's `apple/foundation-models-utilities` SwiftPM package defines three
-transcript-compaction modifiers on `LanguageModelSession.DynamicProfile`.
-Verified against the package **sources** at commit `376ca60` (2026-07-10),
-not its README:
+**Assumption (established 2026-08-10; re-verified 2026-12-09; MANUAL — no
+swiftinterface form):** Apple's `apple/foundation-models-utilities` SwiftPM
+package defines three history modifiers on
+`LanguageModelSession.DynamicProfile`. Verified against the package
+**sources** at commit `6c5a04c` (tag `1.1.0`, 2026-10-30), not its README.
+The signatures are unchanged from `376ca60` (2026-07-10), where this entry was
+first recorded; the implementation of two of them is not, and the two kinds
+must not be confused:
 
-- `func droppingCompletedToolCalls() -> some DynamicProfile` — removes
-  completed tool-call / tool-output entries, keeping the most recent
-  exchange and all non-tool entries.
-- `func rollingWindow(entries: Int) -> some DynamicProfile` (and
-  `rollingWindow(size: RollingWindowSize)`) — keeps only the most recent
-  entries (`history = history.suffix(n)`).
-- `func summarizeHistory<Model: LanguageModel>(entryThreshold: Int, model:
+- **Per-inference views (remove nothing from the session).**
+  `func droppingCompletedToolCalls() -> some DynamicProfile` hides completed
+  tool-call / tool-output entries, keeping the most recent exchange and all
+  non-tool entries. `func rollingWindow(entries: Int) -> some DynamicProfile`
+  (and `rollingWindow(size: RollingWindowSize)`) shows only the most recent
+  entries. Since `1.1.0` both `return` their result from
+  `content.historyTransform { … }`, and a `historyTransform` result applies to
+  ONE inference: Apple's WWDC26 Session 347 says "The transformed entries are
+  scoped to the current inference iteration only", and a probe on macOS
+  27.2.1 (26B131, on-device model, 2026-12-09) saw the session transcript keep
+  every entry the transform hid. At `376ca60` both instead overwrote
+  `@SessionProperty(\.history)` (`history = history.suffix(n)`); an adopter
+  pinned to a pre-`1.1.0` version still gets that behaviour.
+- **Stored-history replacement (rewrites the session).** `func summarizeHistory<Model: LanguageModel>(entryThreshold: Int, model:
   Model, instructions: Instructions? = nil, summaryPostamble: String? = nil)
   -> some DynamicProfile` — when `history.count > entryThreshold`, runs a
   **secondary `LanguageModelSession` on `model`** over the rendered chat log
   and **replaces the entire history** with a single `.prompt` entry: a
   `Transcript.TextSegment` holding `"Summary of the conversation so far:\n…"`
-  prepended to the current prompt's own segments.
+  prepended to the current prompt's own segments. Unchanged at `1.1.0`: it
+  still runs in `onPrompt` and assigns `@SessionProperty(\.history)`. It is
+  the one modifier that still rewrites what the session stores.
+- **What a model-slot decorator sees.** The `LanguageModelExecutor` request
+  carries the TRANSFORMED view, not the session's full history. Probed
+  2026-12-09 (macOS 27.2.1, on-device model, `TainlockGuardedModel` over a
+  recording model): a transform that dropped, rewrote, or inserted an entry
+  showed up exactly so in the executor request, on every inference including
+  tool-loop iterations, while the session transcript held the original
+  entries and never the inserted one.
 
 Load-bearing facts, and where the brief and the package disagree:
 
@@ -768,6 +787,10 @@ Load-bearing facts, and where the brief and the package disagree:
   carry-forward is unconditional.
 - **Composition is outside-in**, summarization typically innermost (applied
   last): `.summarizeHistory(…).rollingWindow(entries:).droppingCompletedToolCalls()`.
+- **The laundering channel is stored-history replacement, not the view.** A
+  view hides entries from one inference and leaves them in the session; the
+  next view, or a session continued from the transcript, still carries them.
+  A summary REPLACES them.
 - **The summary is provenance-erasing by construction** — model output that
   replaces history and is spliced into a `.prompt` entry, indistinguishable
   from first-party text downstream. The default `summaryPostamble` even
@@ -779,8 +802,11 @@ Load-bearing facts, and where the brief and the package disagree:
   counted-but-unverified by the tool. (`DynamicProfile` ITSELF is SDK-27 and
   IS machine-watched — see `fm-dynamic-instructions-present-since-27` in §12;
   the compaction modifiers that extend it are the package's addition.)
-- **Confidence:** DOCUMENTED against the package sources as of 2026-08-10; the
-  package is explicitly experimental and its API may change.
+- **Confidence:** DOCUMENTED against the package sources at `1.1.0`
+  (2026-12-09; first at `376ca60`, 2026-08-10); the per-inference scope of
+  `historyTransform` is DOCUMENTED by Session 347 and OBSERVED on macOS 27.2.1
+  (§12 item 4); what the executor request carries is OBSERVED on the same
+  build. The package is explicitly experimental and its API may change.
 - **Where the code touches it:** `TainlockFM/CompactionBoundary.swift` models
   the taint carry-forward deterministically — Tainlock has NO dependency on the
   package, mirrors no modifier at runtime, and provides only the seam the host
@@ -791,12 +817,27 @@ Load-bearing facts, and where the brief and the package disagree:
   follow-on session via `ModelSessionTaint.stage(inheriting:)`). Assurance
   TLK017 is the declared-profile heuristic that flags the omission; the
   configuration-level standing is the same as §12a and ASSUMPTIONS.md B12.
+  **Over-warning, by design:** TLK017 and `recordCompaction` treat
+  `rollingWindow` and `droppingCompletedToolCalls` as compaction. From
+  `1.1.0` they no longer rewrite stored history, so for an adopter on `1.1.0`
+  or later the warning and the log line overstate what happened. Not
+  changed: an adopter pinned to an older package version still gets the old,
+  history-rewriting behaviour, and Tainlock cannot see which version a host
+  links.
 - **Device checklist:**
   - [ ] Re-check the package on each Foundation Models release: confirm the
         three modifier signatures and the summarization trigger/replacement
-        shape, and whether the README's token-threshold claim ever becomes
-        true in code (it would change the V-S3 framing but not the
-        unconditional carry-forward rule).
+        shape, whether each modifier returns from `historyTransform` (a view)
+        or assigns `@SessionProperty(\.history)` (a rewrite), and whether the
+        README's token-threshold claim ever becomes true in code (it would
+        change the V-S3 framing but not the unconditional carry-forward rule).
+        Last done: `1.1.0` (`6c5a04c`), 2026-12-09.
+  - [ ] Re-run the executor-request probe on each OS release: a
+        `TainlockGuardedModel` over a model that records
+        `request.transcript`, under a `historyTransform` that drops, rewrites,
+        and inserts one entry each. Expected: the executor request carries
+        the transformed view and the session transcript the original. Last
+        done: macOS 27.2.1 (26B131), on-device model, 2026-12-09.
 
 ---
 

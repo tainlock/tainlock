@@ -4,13 +4,20 @@
 //  TainlockFM
 //
 //  Maps the session worst-trust rule (`ModelSessionTaint`) onto transcript
-//  COMPACTION: any transform a host applies to bound context growth —
-//  dropping completed tool calls, a rolling window, or summarizing older
-//  history into a single entry. The motivating shapes are the
-//  `apple/foundation-models-utilities` history modifiers
-//  (`.droppingCompletedToolCalls()`, `.rollingWindow(entries:)`,
-//  `.summarizeHistory(entryThreshold:model:)`), verified against that
-//  package's SOURCES at commit 376ca60 (2026-07-10); the package is
+//  COMPACTION. A host bounds context growth in two different ways:
+//    · a PER-INFERENCE VIEW (`historyTransform`) bounds what one inference
+//      sees and leaves the session transcript intact — the
+//      `apple/foundation-models-utilities` modifiers
+//      `.droppingCompletedToolCalls()` and `.rollingWindow(entries:)` work
+//      this way from package version 1.1.0 (before it, they overwrote the
+//      stored history);
+//    · STORED-HISTORY REPLACEMENT rewrites what the session keeps —
+//      `.summarizeHistory(entryThreshold:model:)`, or a host assigning
+//      `@SessionProperty(\.history)` itself.
+//  The laundering risk below lives in the second kind. Verified against the
+//  package's SOURCES at `6c5a04c` (tag 1.1.0; first at 376ca60, 2026-07-10),
+//  with the per-inference scope documented by WWDC26 Session 347 and
+//  observed on macOS 27.2.1 (PLATFORM_ASSUMPTIONS.md §12b); the package is
 //  explicitly experimental and its README already disagrees with its code
 //  about the summarization trigger, so the coupling is isolated HERE:
 //  Tainlock has NO dependency on the package (the runtime-TCB rule), models
@@ -47,7 +54,8 @@
 //      untouched (the API takes no trust parameter, so "compaction lowers
 //      taint" is unrepresentable);
 //    · the guarded-model boundary observes transcript rewrites it can see
-//      (GuardedModelBoundary) and Assurance TLK017 warns when a profile
+//      (GuardedModelBoundary; it receives the per-inference VIEW, so a view
+//      reads to it as a rewrite) and Assurance TLK017 warns when a profile
 //      declares compaction without carry-forward — the host that rebuilds a
 //      session from a compacted transcript with a fresh taint is the one
 //      hole the session-scoped ratchet cannot close by itself (for that
@@ -72,9 +80,15 @@ import Tainlock
 /// metadata for the session log — never a key, never a decision input.
 public enum TranscriptCompactionKind: Sendable, Equatable, Hashable {
     /// Completed tool-call/tool-output entries were removed
-    /// (`.droppingCompletedToolCalls()` in the utilities package).
+    /// (`.droppingCompletedToolCalls()` in the utilities package). From
+    /// package 1.1.0 that modifier only hides them from each inference; the
+    /// session transcript keeps them, so recording this kind overstates
+    /// what happened (PLATFORM_ASSUMPTIONS.md §12b). Harmless: the record
+    /// never changes taint.
     case droppedCompletedToolCalls
     /// Only the most recent entries were kept (`.rollingWindow(entries:)`).
+    /// From package 1.1.0 that is a per-inference view, not a trim of the
+    /// stored history — the same over-statement as above.
     /// A negative count is clamped to zero in the log — it cannot mean
     /// anything and must not trap.
     case rollingWindow(retainedEntries: Int)
@@ -133,8 +147,12 @@ extension ModelSessionTaint {
     /// guarantee:** that the transcript WAS compacted as described (the
     /// developer is part of the threat model — this is the host's own
     /// record), or anything about a session whose taint object did not
-    /// survive the compaction. Taint survives compaction because it is
-    /// session-scoped, never transcript-derived: keep ONE `ModelSessionTaint`
+    /// survive the compaction; nor that a view counts as compaction at all —
+    /// a per-inference `historyTransform` view (utilities 1.1.0's
+    /// `rollingWindow`/`droppingCompletedToolCalls`) removes nothing from
+    /// the session, so recording it over-warns, deliberately left so for
+    /// hosts on older package versions. Taint survives compaction because it
+    /// is session-scoped, never transcript-derived: keep ONE `ModelSessionTaint`
     /// across every transform, and when a NEW session continues from a
     /// compacted transcript, derive its taint with
     /// ``ModelSessionTaint/stage(inheriting:label:)`` — a fresh taint over a
