@@ -1,9 +1,6 @@
 # Tainlock
 
 **Deterministic trust-boundary guardrails for App Intents + Foundation Models.**
-Publicly: **Tainlock for Apple Intelligence** — "Tainlock" alone is a crowded
-name in security, so the qualified form is the one used in titles and
-announcements ([`TRADEMARK.md`](TRADEMARK.md)).
 
 When your iOS app lets an AI agent — Siri, or your own on-device Foundation
 Models features — take actions, you cross a dangerous line: the agent reads

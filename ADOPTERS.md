@@ -1,9 +1,9 @@
 # Adopters
 
-Organizations and apps using Tainlock for Apple Intelligence in production or
-in evaluation. The list is empty today and exists on purpose: it signals that
-the project wants named, referenceable adopters, and it gives diligence
-readers one place to look.
+Organizations and apps using Tainlock (guardrails for App Intents and
+Foundation Models) in production or in evaluation. The list is empty today
+and exists on purpose: it signals that the project wants named, referenceable
+adopters, and it gives diligence readers one place to look.
 
 If you use Tainlock, add yourself with a pull request (DCO sign-off per
 [`CONTRIBUTING.md`](CONTRIBUTING.md)) in the form:
