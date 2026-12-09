@@ -50,7 +50,7 @@ public struct OutputFinding: Sendable, Equatable, Hashable, Codable {
         /// A non-web scheme (mailto:, tel:, custom://) used as a sink.
         case suspiciousScheme
         /// Unredacted secrets/PII (card, IBAN, API key, JWT, high-entropy token,
-        /// e-mail, phone, address) present in an OUTBOUND payload — LLM02 on egress.
+        /// e-mail, phone, address) present in an OUTBOUND payload — LLM02:2025 on egress.
         case sensitiveData
         /// A layered-encoding chain saturated the bounded decoder
         /// (`EncodingChain`): the canary/secret rescans covered only the layers
@@ -335,7 +335,7 @@ public struct OutputGuard: Sendable {
 
     /// - Parameter sensitiveData: deterministic PII/secrets detector run over
     ///   OUTBOUND payloads in ``inspectEgress(destination:payload:)``. Default-on
-    ///   with the standard configuration so LLM02 (sensitive-data disclosure) is
+    ///   with the standard configuration so LLM02:2025 (sensitive-data disclosure) is
     ///   screened on egress out of the box.
     ///
     ///   BEHAVIOR NOTE (fail-closed by design): because this is on by default, an
@@ -638,11 +638,11 @@ public struct OutputGuard: Sendable {
             findings.append(contentsOf: classifyURL(u))
         }
         // A tool/function-call directive in the OUTBOUND payload is directive
-        // smuggling on egress (LLM01) — screened here too, not only on output.
+        // smuggling on egress (LLM01:2025) — screened here too, not only on output.
         findings.append(contentsOf: directiveFindings(payload))
 
         // Unredacted secrets/PII leaving the device is a critical exfiltration —
-        // this closes LLM02 on the egress boundary. Detection is deterministic
+        // this closes LLM02:2025 on the egress boundary. Detection is deterministic
         // (checksum/structure/entropy), never a model. `url`/`date` spans are not
         // treated as sensitive here: URLs already have the allowlist path above,
         // and dates are usually benign. Fail closed: any sensitive span → critical.
@@ -744,7 +744,7 @@ public struct OutputGuard: Sendable {
     /// raw text AND its canonicalized form for the egress DECISION:
     /// zero-width-split / fullwidth-digit obfuscation (the class
     /// `Canonicalizer` targets) would otherwise slip an unredacted secret
-    /// past this LLM02 screen — while canonicalization must never HIDE a
+    /// past this LLM02:2025 screen — while canonicalization must never HIDE a
     /// match the raw text showed, so both are unioned. Only the kind labels
     /// matter here, so the spans (each indexing its own source string) are
     /// never reused.
@@ -757,7 +757,7 @@ public struct OutputGuard: Sendable {
     /// ``egressSensitiveKinds(_:in:excluding:)`` over the text AND every layer of
     /// its bounded recursive decode (precomputed by the caller so the same peel
     /// feeds the canary screen too), so a secret hidden under one or more
-    /// encodings on egress is still an LLM02 finding. Marker-gated upstream: a
+    /// encodings on egress is still an LLM02:2025 finding. Marker-gated upstream: a
     /// payload with no encoding has no layers and adds no extra detect pass.
     private static func egressSensitiveKindsDeep(
         _ detector: SensitiveDataDetector, in text: String,

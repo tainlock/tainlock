@@ -375,7 +375,7 @@ struct SensitiveDataDetectorTests {
         #expect(shaped.contains("alice@example.com"))
     }
 
-    // MARK: - Integration: OutputGuard catches unredacted secrets on egress (LLM02)
+    // MARK: - Integration: OutputGuard catches unredacted secrets on egress (LLM02:2025)
 
     @Test("An unredacted API key in an OUTBOUND payload is a critical egress finding")
     func egressSecretIsCritical() {

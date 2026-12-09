@@ -307,7 +307,7 @@ struct EncodedEgressTests {
         #expect(findings.contains { $0.kind == .canaryLeak })
     }
 
-    @Test("A secret triple-encoded into an outbound payload is an LLM02 finding")
+    @Test("A secret triple-encoded into an outbound payload is an LLM02:2025 finding")
     func nestedSecretCaught() {
         // base64(base64(base64("4111 1111 1111 1111"))) — a Luhn-valid card.
         let triple = "VGtSRmVFMVRRWGhOVkVWNFNVUkZlRTFVUldkTlZFVjRUVkU5UFE9PQ=="

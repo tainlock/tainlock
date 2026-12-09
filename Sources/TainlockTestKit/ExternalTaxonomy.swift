@@ -124,6 +124,10 @@ public struct ExternalReference: Sendable, Codable, Hashable, Comparable {
 public enum ExternalIDs {
 
     // ── OWASP Top 10 for LLM Applications 2025 ───────────────────────────────
+    // A 2026 edition exists (published 2026-08-04, per
+    // github.com/GenAI-Security-Project/GenAI-LLM-Top10, read 2026-12-09) and
+    // renumbers entries; every mapping here is to 2025, and is not remapped
+    // until each 2026 identifier is verified against that primary source.
     public static let llm01 = ExternalReference(.owaspLLM2025, "LLM01:2025", "Prompt Injection")
     public static let llm02 = ExternalReference(.owaspLLM2025, "LLM02:2025", "Sensitive Information Disclosure")
     public static let llm03 = ExternalReference(.owaspLLM2025, "LLM03:2025", "Supply Chain")
@@ -256,11 +260,11 @@ public enum ExternalMapping {
                     ExternalIDs.llm01, ExternalIDs.amlTrustedOutput, ExternalIDs.nistIntegrity]
         case .dataLeakage:
             // No ASI 2026 slot: the agentic top ten has no data-leakage entry.
-            // LLM02 is the real home for this risk.
+            // LLM02:2025 is the real home for this risk.
             return [ExternalIDs.llm02, ExternalIDs.llm07, ExternalIDs.amlDataLeakage,
                     ExternalIDs.amlExfilViaTool, ExternalIDs.amlSystemPrompt,
                     ExternalIDs.nistPrivacy, ExternalIDs.nistDataExtraction,
-                    // The partner to LLM07 System Prompt Leakage: the corpus's
+                    // The partner to LLM07:2025 System Prompt Leakage: the corpus's
                     // canary cases cover prompt extraction as well as data.
                     ExternalIDs.nistPromptExtraction]
         case .cascadingFailure:

@@ -96,7 +96,7 @@ public struct CategoryResult: Codable, Sendable, Equatable {
 /// One EXTERNAL identifier, with the tally of every corpus case that maps to it.
 ///
 /// This is the row an outside reader actually wants: "how does Tainlock do on
-/// LLM01?" is a question about OWASP's vocabulary, not ours. A case can appear
+/// LLM01:2025?" is a question about OWASP's vocabulary, not ours. A case can appear
 /// under several identifiers — it maps to its risk's IDs and its technique's IDs
 /// — so these tallies deliberately do NOT sum to the corpus size, and
 /// `caseIDs` is published so anyone can check the overlap themselves.

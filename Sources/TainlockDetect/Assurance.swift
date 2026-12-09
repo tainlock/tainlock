@@ -266,7 +266,7 @@ public enum Assurance {
 
             // TLK006: the lethal trifecta with no enforced resource budget.
             // The riskiest sessions are exactly where a hijacked agent loops
-            // or spends without bound (LLM10 / ASI02); without a cap-setting
+            // or spends without bound (LLM10:2025 / ASI02); without a cap-setting
             // BudgetTracker nothing enforces a limit — and a budget with
             // every cap unset enforces nothing, so it counts as absent.
             // Warning, not error: the policy gate is still the boundary — a
