@@ -136,6 +136,11 @@ public struct TranscriptSanitizer: Sendable {
         self.redactor = Redactor(sensitiveData: detector)
     }
 
+    /// The configured redactor, for the `historyTransform` adapter (P55),
+    /// which shapes with the same PII/secret configuration the host gave
+    /// this sanitizer.
+    package var configuredRedactor: Redactor { redactor }
+
     /// Shape one segment according to its provenance.
     public func sanitize(_ segment: Tainted<String>) -> SanitizedSegment {
         switch segment.trust {

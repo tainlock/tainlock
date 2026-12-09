@@ -309,8 +309,8 @@ surface is a public type, its docstring carries an `> Experimental:` admonition
   `GuardedModelBoundary`, `GuardedModelDestination`,
   `GuardedModelRequestContext`, `ModelDestinationDeclaring`,
   `SessionToolPosture`), the iOS/macOS 27 `DynamicProfile` hook adapters
-  (`TainlockProfileHooks` and its `.tainlockGatedToolCalls(_:)` modifier,
-  P55), session staging
+  (`TainlockProfileHooks` and its `.tainlockGatedToolCalls(_:)` and
+  `.tainlockShapedHistory(_:)` modifiers, P55), session staging
   (`ModelSessionTaint.stage(inheriting:label:)`), context-compaction
   carry-forward (`TranscriptCompactionKind`, and
   `ModelSessionTaint.recordCompaction`/`ingestSummary`), and the token budget

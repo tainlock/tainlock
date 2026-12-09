@@ -585,7 +585,12 @@ every sdk-check claim below is machine-checked):**
      `GuardedTool` wraps the tool, re-validates immediately before the
      body, and adds the verdict, the audit record and the session taint;
      its refusal also throws and also ends the turn (the SDK wraps it in
-     `ToolCallError`).
+     `ToolCallError`). A second EXPERIMENTAL modifier,
+     `.tainlockShapedHistory(_:)`, shapes each inference's history from
+     inside `historyTransform`; since the transform cannot await, it queues
+     what it sees into the session's synchronous inbox, which every session
+     read absorbs first (THREAT_MODEL.md, "The DynamicProfile hook
+     adapters").
    - The machine claim `fm-no-per-call-tool-decision-hook` is unchanged: it
      checks absence of the enumerated verdict-TYPE spellings, which still
      holds on 27.2, and is not a universal proof.

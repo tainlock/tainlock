@@ -115,6 +115,7 @@ compromised."; `CLAUDE.md` principle 1.
 | B21 | Hosts keep contact PII and shapeless secrets out of model request/entry metadata | OPEN | metadata (27.2) is injection-scanned and egress-screened for canaries and card/IBAN/API-key/JWT/e-mail — **not** phone numbers, postal addresses, or the entropy tier, because those misread ordinary ids and timestamps. A phone number or an unknown-format secret placed in metadata leaves unflagged (P52-F6; pinned by M15) |
 | B22 | A server-side model executor sends the request it is given — the per-inference view the decorator screened, and nothing else | OPEN | **none in-process** — Tainlock cannot see below the wrapped executor. Observed only on-device: the executor request carries the `historyTransform` view, and the egress screen inspects that view. No PCC or third-party run was made (P54) |
 | B23 | A throw in `onToolCall` stops that tool's body from running | DETECTION | the adapter's tripwire: an output for a refused or never-seen call is a `.securityEvent`, raises the session to `.untrusted` and ends the turn — after the body ran. `GuardedTool` does not rely on the veto (its body runs inside the gate). Stated in WWDC26 Session 347, observed on macOS 27.2/27.2.1 (on-device model), not in the API reference (P55) |
+| B24 | A host using the shaping adapter labels prompts that embed third-party content `promptTrust: .untrusted` (or shapes that content itself) | OPEN | detection is label-independent — a marker in a mislabelled prompt is still scanned and recorded; only the FENCING is lost. **none** catches the mislabel itself (P55) |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -1281,6 +1282,26 @@ Not stated in the API reference; not checked on iOS, visionOS, PCC or
 third-party models. PLATFORM_ASSUMPTIONS.md §12 item 4. Also observed: when
 one of several parallel calls is refused, its admitted siblings still start,
 and a sibling that ignores cancellation completes with no `onToolOutput`.
+
+#### B24 — Hosts label prompts that embed third-party content as untrusted
+
+> A host that applies `.tainlockShapedHistory(_:)` and composes prompts from
+> third-party content ("summarize: <the email>") passes
+> `promptTrust: .untrusted`, or shapes that content before composing it.
+
+**If false** — the third-party text reaches the model canonicalized but not
+fenced, and the model reads it as the user's own words. Its markers are still
+scanned and recorded (detection never reads the label), so the gate still
+escalates on them; what is lost is the spotlighting.
+
+**Direction** — OPEN.
+
+**Compensating control** — none catches the mislabel itself. Label-independent
+detection through the session inbox keeps the evidence; `Redactor.shape` (or
+`TranscriptSanitizer`) shapes third-party text at composition time.
+
+**Source** — P55. `.prompt` entries carry no provenance the adapter can read,
+so the mapping is the host's declaration (Principle 4).
 ---
 
 ## C. Adversary model assumptions

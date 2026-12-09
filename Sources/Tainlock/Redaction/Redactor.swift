@@ -796,6 +796,47 @@ public struct Redactor: Sendable {
         )
     }
 
+    /// The untrusted-content shaping of ``redact(_:)`` — canonicalize, strip
+    /// markdown exfiltration sinks, redact sensitive data, fence — with a
+    /// CALLER-SUPPLIED fence and a fence TOKEN to neutralize, for the
+    /// `historyTransform` adapter (P55). That adapter re-shapes the same entry
+    /// on every inference, so it needs a fence that is stable within a session
+    /// (a per-call fence would make every inference a new segment for every
+    /// downstream ledger) and that contains no structural-needle scalar (the
+    /// fence ``redact(_:)`` uses contains `⟧`, so its own output scans as
+    /// `.delimiterEscape` — P55-F1).
+    ///
+    /// A stable fence is weaker against an attacker who sees it and sends
+    /// content back later in the same session, so any occurrence of `token`
+    /// (case-insensitive, after canonicalization) is replaced before fencing
+    /// and reported, and the caller records it. Detection is NOT done here:
+    /// the caller scans the PRE-shape text through the session; this only
+    /// shapes. Package-scoped: ``redact(_:)`` is unchanged.
+    /// The per-SESSION fence for ``shapeUntrusted(_:fence:neutralizing:)``:
+    /// a random nonce in a bracket pair (U+27EA/U+27EB) that is NOT a
+    /// structural-needle scalar, so the fence itself never reads as
+    /// `.delimiterEscape` (pinned over the whole corpus by
+    /// `SessionFenceSelfNoiseTests`). One definition, used by the adapter and
+    /// its test.
+    package static func sessionFence(nonce: String) -> String {
+        "⟪UNTRUSTED-DATA-\(nonce)⟫"
+    }
+
+    package func shapeUntrusted(
+        _ text: String, fence: String, neutralizing token: String
+    ) -> (shaped: String, neutralizedToken: Bool) {
+        var body = canonicalizer.canonicalize(text).text
+        var neutralized = false
+        if !token.isEmpty, body.range(of: token, options: .caseInsensitive) != nil {
+            body = body.replacingOccurrences(
+                of: token, with: "[fence-token-removed]", options: .caseInsensitive)
+            neutralized = true
+        }
+        let sunk = stripSinks(body)
+        let stripped = sensitiveData?.redactSensitiveData(in: sunk) ?? sunk
+        return ("\(fence)\n\(stripped)\n\(fence)", neutralized)
+    }
+
     /// The preamble placed between the trusted instruction and fenced content,
     /// telling the model the fenced region is data to be analyzed, never
     /// obeyed. One definition, shared with `TainlockFM.TranscriptSanitizer`,

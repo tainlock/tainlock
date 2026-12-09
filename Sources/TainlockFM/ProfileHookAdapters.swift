@@ -27,6 +27,7 @@ import Foundation
 import FoundationModels
 import Tainlock
 import TainlockDetect
+import UniformTypeIdentifiers
 
 /// Per-session state shared by Tainlock's `DynamicProfile` adapters. Create
 /// ONE per session, with the same `ModelSessionTaint` the session's other
@@ -49,6 +50,7 @@ import TainlockDetect
 @available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
 public final class TainlockProfileHooks: Sendable {
     let toolCalls: ToolCallHookCore
+    let history: HistoryShapingCore
 
     /// - Parameters:
     ///   - gate: the gate every tool call is decided by. Its declared
@@ -60,12 +62,25 @@ public final class TainlockProfileHooks: Sendable {
     ///     through to its own gate.
     ///   - toolOutputTrust: per tool name (exact bytes), the trust of its
     ///     output as content the model reads. Missing names default to
-    ///     `.untrusted`, the over-broad direction.
+    ///     `.untrusted`, the over-broad direction. Under
+    ///     ``LanguageModelSession/DynamicProfile/tainlockShapedHistory(_:)``
+    ///     an `.untrusted` output is FENCED and PII-REDACTED in the model's
+    ///     view, so a tool whose job is to return contact details needs a
+    ///     declared trust here (or a sanitizer configured without those
+    ///     kinds).
+    ///   - promptTrust: how ``LanguageModelSession/DynamicProfile/tainlockShapedHistory(_:)``
+    ///     treats prompt entries. Default `.userProvided` (canonicalized,
+    ///     not fenced). A host that builds prompts from third-party content
+    ///     ("summarize: <email>") must pass `.untrusted` or shape that
+    ///     content itself.
+    ///   - sanitizer: the PII/secret configuration shaping uses.
     public init(
         gate: ToolCallGate,
         session: ModelSessionTaint,
         tools: [any Tool],
-        toolOutputTrust: [String: TrustLevel] = [:]
+        toolOutputTrust: [String: TrustLevel] = [:],
+        promptTrust: TrustLevel = .userProvided,
+        sanitizer: TranscriptSanitizer = TranscriptSanitizer()
     ) {
         var registrations: [String: HookToolRegistration] = [:]
         for tool in tools where registrations[tool.name] == nil {
@@ -78,6 +93,140 @@ public final class TainlockProfileHooks: Sendable {
                 metadata: gate.verifiesDefinitions ? ToolMetadata(of: tool) : nil)
         }
         self.toolCalls = ToolCallHookCore(gate: gate, session: session, tools: registrations)
+        self.history = HistoryShapingCore(
+            session: session, redactor: sanitizer.configuredRedactor,
+            promptTrust: promptTrust, toolOutputTrust: toolOutputTrust)
+    }
+
+    // MARK: historyTransform: Transcript.Entry <-> ShapingEntry
+
+    func shape(_ entries: [Transcript.Entry]) -> [Transcript.Entry] {
+        let views = entries.map(Self.shapingEntry)
+        let shaped = history.shape(views)
+        return zip(entries, shaped).map(Self.apply)
+    }
+
+    static func shapingEntry(_ entry: Transcript.Entry) -> ShapingEntry {
+        var texts: [String] = []
+        var scanned: [String] = []
+        var unscannable = 0
+
+        #if canImport(FoundationModels, _version: 2.1.14)
+        func addMetadata(_ fields: [String: GeneratedContent]) {
+            guard !fields.isEmpty else { return }
+            scanned.append(fields.sorted { $0.key < $1.key }
+                .map { "\($0.key): \($0.value.jsonString)" }.joined(separator: "\n"))
+        }
+        #endif
+
+        func collect(_ segments: [Transcript.Segment]) {
+            for segment in segments {
+                switch segment {
+                case .text(let text):
+                    texts.append(text.content)
+                case .structure(let structure):
+                    scanned.append(structure.content.jsonString)
+                case .attachment(let attachment):
+                    if let label = attachment.label, !label.isEmpty { scanned.append(label) }
+                    switch attachment.content {
+                    case .image:
+                        unscannable += 1
+                    #if canImport(FoundationModels, _version: 2.1.14)
+                    case .data(let data):
+                        if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *),
+                           let text = GuardedModelRequestContext.textualDataContent(
+                               contentType: data.contentType, content: data.content) {
+                            scanned.append(text)
+                        } else {
+                            unscannable += 1
+                        }
+                    #endif
+                    @unknown default:
+                        unscannable += 1
+                    }
+                @unknown default:
+                    unscannable += 1
+                }
+            }
+        }
+
+        let kind: ShapingEntry.Kind
+        switch entry {
+        case .instructions(let instructions):
+            kind = .instructions
+            collect(instructions.segments)
+        case .prompt(let prompt):
+            kind = .prompt
+            collect(prompt.segments)
+            #if canImport(FoundationModels, _version: 2.1.14)
+            addMetadata(prompt.metadata)
+            #endif
+        case .toolOutput(let output):
+            kind = .toolOutput(toolName: output.toolName)
+            collect(output.segments)
+        case .response(let response):
+            kind = .modelOutput
+            collect(response.segments)
+        case .reasoning(let reasoning):
+            kind = .modelOutput
+            collect(reasoning.segments)
+        case .toolCalls(let calls):
+            kind = .modelOutput
+            for call in calls { scanned.append("\(call.toolName)(\(call.arguments.jsonString))") }
+        #if canImport(FoundationModels, _version: 2.1.14)
+        case .data(let data):
+            if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *),
+               let text = GuardedModelRequestContext.textualDataContent(
+                   contentType: data.contentType, content: data.content) {
+                kind = .textualData
+                texts.append(text)
+            } else {
+                kind = .unshapeable
+            }
+        #endif
+        @unknown default:
+            kind = .unshapeable
+        }
+        return ShapingEntry(id: entry.id, kind: kind, texts: texts,
+                            scannedOnly: scanned, unscannable: unscannable)
+    }
+
+    /// Write the shaped texts back into the entry's TEXT segments, in order.
+    /// Everything else — structure, attachments, ids, options, metadata — is
+    /// left exactly as it was.
+    static func apply(_ entry: Transcript.Entry, _ shaped: ShapingEntry) -> Transcript.Entry {
+        var replacements = shaped.texts.makeIterator()
+        func rewrite(_ segments: [Transcript.Segment]) -> [Transcript.Segment] {
+            segments.map { segment in
+                guard case .text(var text) = segment, let next = replacements.next() else {
+                    return segment
+                }
+                text.content = next
+                return .text(text)
+            }
+        }
+        switch entry {
+        case .instructions(var instructions):
+            instructions.segments = rewrite(instructions.segments)
+            return .instructions(instructions)
+        case .prompt(var prompt):
+            prompt.segments = rewrite(prompt.segments)
+            return .prompt(prompt)
+        case .toolOutput(var output):
+            output.segments = rewrite(output.segments)
+            return .toolOutput(output)
+        #if canImport(FoundationModels, _version: 2.1.14)
+        case .data(var data):
+            if #available(iOS 27.2, macOS 27.2, visionOS 27.2, *),
+               shaped.kind == .textualData, let text = shaped.texts.first {
+                data.content = Data(text.utf8)
+                return .data(data)
+            }
+            return entry
+        #endif
+        default:
+            return entry
+        }
     }
 
     func toolCall(_ call: Transcript.ToolCall) async throws {
@@ -128,6 +277,34 @@ extension LanguageModelSession.DynamicProfile {
             .onPrompt { _ in hooks.toolCalls.beginTurn() }
             .onToolCall { call in try await hooks.toolCall(call) }
             .onToolOutput { call, output in try await hooks.toolOutput(call, output) }
+    }
+
+    /// Shape the history the model sees on each inference: untrusted tool
+    /// output (and, with `promptTrust: .untrusted`, prompts) is fenced,
+    /// sink-stripped and PII-redacted, behind a preamble that tells the
+    /// model not to obey it. **EXPERIMENTAL.**
+    ///
+    /// **COST FIRST.** The empirical annex measured, on Apple's on-device
+    /// model: 88% of shaped answers echoed the preamble back to the user, and
+    /// on benign mail the action tool fired on 7 of 9 raw but 1 of 9 shaped
+    /// — shaping suppresses LEGITIMATE tool use too. Untrusted tool output is
+    /// PII-REDACTED in the model's view: a tool that returns contact details
+    /// returns placeholders unless its output trust is declared in
+    /// `toolOutputTrust` or the sanitizer is configured without those kinds.
+    /// Shaping is defence in depth; the gate is the boundary.
+    ///
+    /// **What it cannot do.** It cannot refuse anything (the transform cannot
+    /// throw), and it changes ONE inference's view: the stored transcript
+    /// keeps the original text. Egress still needs `TainlockGuardedModel`,
+    /// which screens the shaped view (ASSUMPTIONS.md B22), and stored history
+    /// still needs `CompactionBoundary`. Every text it sees is queued into the
+    /// session before it shapes, and the session absorbs that before any
+    /// read, so nothing is shaped away unrecorded whatever order the
+    /// modifiers are applied in.
+    public func tainlockShapedHistory(
+        _ hooks: TainlockProfileHooks
+    ) -> some LanguageModelSession.DynamicProfile {
+        self.historyTransform { entries in hooks.shape(entries) }
     }
 }
 #endif
