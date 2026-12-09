@@ -6,8 +6,8 @@
 //  The coarse tool-calling kill-switch for iOS/macOS 27's
 //  `GenerationOptions.ToolCallingMode`. That mode is a per-REQUEST posture
 //  with exactly three values — allowed, required, disallowed (verified
-//  against the 27.0 swiftinterface; machine-checked by the
-//  `fm-tool-calling-mode-exactly-three-modes` claim) — and NOT a per-call
+//  against the 27.2 swiftinterface, first against 27.0 beta 4;
+//  machine-checked by the `fm-tool-calling-mode-exactly-three-modes` claim) — and NOT a per-call
 //  decision. The 27 SDKs' per-call point is `onToolCall`, a documented
 //  pre-execution veto with no verdict type, which Tainlock does not adapt
 //  (PLATFORM_ASSUMPTIONS.md §12 item 4). The per-call gate Tainlock

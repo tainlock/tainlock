@@ -14,10 +14,10 @@
 //  PLATFORM_ASSUMPTIONS.md §10, machine-checked): under the iOS 26.x SDKs
 //  FoundationModels has NO server-model, escalation, or handoff API — the
 //  26.5 swiftinterface exposes only the on-device `SystemLanguageModel` and
-//  session creation from it (verified 2026-08). The iOS 27.0 beta 4
-//  interface DOES ship `PrivateCloudComputeLanguageModel` and profile-level
-//  model switching (`DynamicProfile.model(_:)`), and both are verified on
-//  the 27.2 release. 27.2 also ships `onToolCall`, a documented
+//  session creation from it (verified 2026-08). The 27 SDKs DO ship
+//  `PrivateCloudComputeLanguageModel` and profile-level model switching
+//  (`DynamicProfile.model(_:)`): first seen in 27.0 beta 4, verified on the
+//  27.2 release (build 27B52). 27.2 also ships `onToolCall`, a documented
 //  pre-execution veto with no verdict type (PLATFORM_ASSUMPTIONS.md §12
 //  item 4). Tainlock installs itself in none of these, so this control gates
 //  the HOST'S OWN transport call on every SDK: the app hands its outbound

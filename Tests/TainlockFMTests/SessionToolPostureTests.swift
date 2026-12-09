@@ -6,9 +6,9 @@
 //  The coarse tool-calling kill-switch for iOS 27's
 //  `GenerationOptions.ToolCallingMode`. The mode is a per-REQUEST posture
 //  with exactly three values (allowed / required / disallowed — verified
-//  against the 27.0 swiftinterface, machine-checked by
-//  `fm-tool-calling-mode-exactly-three-modes`), NOT a per-call decision
-//  hook; the per-call gate remains `GuardedTool`. These tests pin the
+//  against the 27.2 swiftinterface, machine-checked by
+//  `fm-tool-calling-mode-exactly-three-modes`), NOT a per-call decision;
+//  the per-call gate Tainlock implements remains `GuardedTool`. These tests pin the
 //  posture rule's shape:
 //
 //    T1  the verdict vocabulary has exactly two members — `.required`

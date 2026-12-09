@@ -40,7 +40,7 @@
 //        (the append-only fast path), and a re-scan changes no signal state.
 //    M7  THE PINNED STREAMING GAP: output the wrapped provider produces in
 //        turn N is invisible to Tainlock in turn N (the iOS 27 executor
-//        channel is write-only — verified against the 27.0 swiftinterface);
+//        channel is write-only — verified against the 27.2 swiftinterface);
 //        the same text appearing in turn N+1's outbound context IS scanned
 //        and escalates. A final turn's output never re-enters a request and
 //        is the permanent residual, documented not defended. Since SDK 27.2

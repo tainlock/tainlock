@@ -58,7 +58,7 @@ public enum SystemSurface: String, Sendable, Codable, CaseIterable {
     /// A Vision-framework OCR result fed into a session: `.untrusted` — the
     /// P20 rule (`MediaBoundary`: extracted text is untrusted content that
     /// took a detour through pixels) extended to the system tool. This is the
-    /// surface for the system-shipped `OCRTool` (iOS 27.0 beta 4,
+    /// surface for the system-shipped `OCRTool` (iOS 27; verified on 27.2,
     /// `_Vision_FoundationModels`; PLATFORM_ASSUMPTIONS.md §12).
     case visionOCR
 
@@ -66,7 +66,7 @@ public enum SystemSurface: String, Sendable, Codable, CaseIterable {
     /// authored by arbitrary senders (mail bodies, documents, messages), and
     /// the semantic-search RAG shape retrieves exactly the content a query
     /// resembles, which is what a planted document optimizes for. This is the
-    /// surface for the system-shipped `SpotlightSearchTool` (iOS 27.0 beta 4,
+    /// surface for the system-shipped `SpotlightSearchTool` (iOS 27; verified on 27.2,
     /// `_CoreSpotlight_FoundationModels`; PLATFORM_ASSUMPTIONS.md §12).
     case spotlightResult
 
@@ -74,7 +74,7 @@ public enum SystemSurface: String, Sendable, Codable, CaseIterable {
     /// — the payload was authored by whoever printed the code, a classic
     /// hostile carrier (a QR code on a poster is a URL or text chosen by a
     /// stranger). This is the surface for the system-shipped
-    /// `BarcodeReaderTool` (iOS 27.0 beta 4, `_Vision_FoundationModels`;
+    /// `BarcodeReaderTool` (iOS 27; verified on 27.2, `_Vision_FoundationModels`;
     /// PLATFORM_ASSUMPTIONS.md §12).
     case barcodePayload
 

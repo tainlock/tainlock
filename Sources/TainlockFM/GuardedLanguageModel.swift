@@ -23,8 +23,8 @@
 //  discriminator. The os() clause keeps the file off platforms where
 //  `SystemLanguageModel` is unavailable.
 //
-//  WHAT THIS SEAM CANNOT SEE (verified against the 27.0 swiftinterface;
-//  PLATFORM_ASSUMPTIONS.md §13):
+//  WHAT THIS SEAM CANNOT SEE (verified against the 27.2 swiftinterface, first
+//  against 27.0 beta 4; PLATFORM_ASSUMPTIONS.md §13):
 //  - Streamed output: the executor channel's `Event`/`Action` types expose
 //    constructors and no readers, so the decorator forwards the channel to
 //    the wrapped executor UNINSPECTED. Output is scanned when it reappears

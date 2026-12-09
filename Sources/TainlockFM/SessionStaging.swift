@@ -12,11 +12,11 @@
 //  primitive floated after WWDC 2026 does not exist — no profile, stage, or
 //  session-lifecycle API of any kind (verified against 26.5, 2026-08); the
 //  continuation seam is a follow-on `LanguageModelSession(transcript:)`.
-//  The iOS 27.0 beta 4 interface DOES ship `LanguageModelSession.DynamicProfile`
-//  with `onActivate`/`onDeactivate` observers (verified 2026-08-09) — the
-//  first real lifecycle events to hang inheritance on, an adapter that can
-//  only be built once the package compile-verifies against a 27 SDK. Until
-//  then the taint mapping is an EXPLICIT call — the one manual step is:
+//  The 27 SDKs DO ship `LanguageModelSession.DynamicProfile` with
+//  `onActivate`/`onDeactivate` observers (first seen in 27.0 beta 4 on
+//  2026-08-09; verified on the 27.2 release, build 27B52) — the first real
+//  lifecycle events to hang inheritance on. Tainlock has not built that
+//  adapter, so the taint mapping is an EXPLICIT call — the one manual step is:
 //  whenever a new session inherits a prior session's context, derive its
 //  taint with ``ModelSessionTaint/stage(inheriting:label:)`` instead of
 //  creating a fresh one.

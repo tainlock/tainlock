@@ -334,14 +334,16 @@ escalate a session to a server model and exposes no "Dynamic Profile"/stage
 lifecycle, no handoff hook, and no server-model or Private Cloud Compute type
 — model selection happens once, at `LanguageModelSession(model:…)` creation.
 That finding was DOCUMENTED-true when recorded (iOS 26.5 interface, verified
-2026-08) and it is **no longer the whole story**: the iOS **27.0 beta 4**
-interface (Xcode 27 beta 4, verified 2026-08-09) ships exactly this surface —
+2026-08) and it is **no longer the whole story**: the iOS **27** SDKs ship
+exactly this surface (first seen in the 27.0 beta 4 interface on 2026-08-09;
+verified on the 27.2 release, build 27B52, on 2026-12-06) —
 `LanguageModelSession.DynamicProfile` (a result-builder profile with
 `.model(_:)` switching and `historyTransform` / `onPrompt` / `onResponse` /
 `onReasoning` / `onToolCall` / `onToolOutput` / `onActivate` / `onDeactivate`
 modifiers), the `LanguageModel` + `LanguageModelExecutor` protocols, and
 `PrivateCloudComputeLanguageModel`. The 26.x absence claim survives only as
-history; the machine claims below watch the 27.0 presence.
+history; the machine claims below watch the 27 presence (floor 27.0,
+verified on 27.2).
 
 - **Confidence:** DOCUMENTED — by both SDKs' own swiftinterfaces, which are
   compiler-enforced API contracts. First recorded against the 27.0 **beta 4**
@@ -357,8 +359,8 @@ history; the machine claims below watch the 27.0 presence.
   pre-execution veto (entry 12, item 4), but Tainlock does not install
   itself in any of them: the host calls the gate) and `TainlockFM/SessionStaging.swift` (stage taint inheritance
   is an EXPLICIT call — `DynamicProfile.onActivate`/`onDeactivate` are the
-  first real lifecycle events to hang it on, an adapter that can only be
-  built and compile-verified against the 27 SDK).
+  first real lifecycle events to hang it on; Tainlock has not built that
+  adapter, although CI now compiles the package against 27.2).
 - **How the code stays correct across the change:** the 26.x design never
   depended on the absence — `requiresOnDeviceOnly` preempts at creation
   time, which still holds when a `DynamicProfile` can swap in
@@ -458,8 +460,9 @@ regex: var contextSize: Swift(\.|::)Int
 
 ## 12. iOS 27 system-supplied tools and the runtime instruction channel
 
-**Assumption (established 2026-08-09 against the iOS 27.0 beta 4
-swiftinterfaces; every claim below is machine-checked):**
+**Assumption (first established 2026-08-09 against the iOS 27.0 beta 4
+swiftinterfaces; verified on the 27.2 release, build 27B52, on 2026-12-06;
+every sdk-check claim below is machine-checked):**
 
 1. Apple ships **system-supplied Foundation Models tools whose output
    originates outside the app**: `SpotlightSearchTool` (cross-import overlay
@@ -564,9 +567,9 @@ swiftinterfaces; every claim below is machine-checked):**
   rule generalized to every system-shipped tool whose content originates
   outside the app) and `TainlockFM/InstructionChannel.swift` (runtime-composed
   instruction provenance, session taint, and deactivation gating — built
-  SDK-independent; the 27-only glue is roadmap until the package can
-  compile-verify against a 27 SDK).
-- **How the code stays correct if the beta surface changes:** nothing at
+  SDK-independent; the 27-only glue is roadmap, not built, although CI now
+  compiles the package against 27.2).
+- **How the code stays correct if the 27 surface changes:** nothing at
   runtime branches on these APIs existing — the labels and gates are
   Tainlock-owned seams the host calls. If Apple renames or removes the
   surface, the sdk-check claims go red and this entry gets re-verified; the
@@ -799,8 +802,9 @@ Load-bearing facts, and where the brief and the package disagree:
 
 ## 13. The iOS 27 `LanguageModelExecutor` seam: what the model-slot decorator can and cannot see
 
-**Assumption (established 2026-08-09 against the iOS/macOS 27.0 beta
-swiftinterfaces; the machine-checkable parts are claimed below):** the
+**Assumption (first established 2026-08-09 against the iOS/macOS 27.0 beta 4
+swiftinterfaces; verified on the 27.2 release, build 27B52, on 2026-12-06;
+the machine-checkable parts are claimed below):** the
 `LanguageModel`/`LanguageModelExecutor` protocols are the first SDK seam
 where third-party code stands BETWEEN a `LanguageModelSession` and the model
 that serves it. `TainlockGuardedModel` (TainlockFM/GuardedLanguageModel.swift)

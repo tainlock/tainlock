@@ -9,7 +9,8 @@
 //  mid-session via conditional profile switching.
 //
 //  NAMING NOTE (PLATFORM_ASSUMPTIONS.md §12/§12a): the "Skill" type and its
-//  "allowsDeactivation" flag are not in the iOS 27.0 beta 4 SDK frameworks
+//  "allowsDeactivation" flag are not in the iOS 27 SDK frameworks (absent in
+//  27.0 beta 4 and in the 27.2 release, `fm-skills-api-absent`)
 //  (`DynamicInstructions` + `LanguageModelSession.DynamicProfile` with
 //  `onActivate`/`onDeactivate` are what the SDK ships), BUT they DO ship in
 //  Apple's separate `apple/foundation-models-utilities` SwiftPM package. Those
