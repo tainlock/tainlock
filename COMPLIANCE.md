@@ -226,8 +226,8 @@ the TLKA006/007 lint flags its absence and TLK016 warns over the profile,
 but neither can enforce it into existence (ASSUMPTIONS.md A19/A20/B16). The
 origin label is the developer's declaration, bounded by `.trusted` being
 unrepresentable at the boundary. `authenticationPolicy` is an authentication
-requirement the platform enforces, not a risk rating — AppIntents 27.0 ships
-no schema risk metadata, and the §14 absence claim is the machine-checked
+requirement the platform enforces, not a risk rating — AppIntents ships no
+app-visible schema risk metadata (absent on 27.2), and the §14 absence claim is the machine-checked
 upgrade trigger if that changes.
 
 **C15 @Guarded macro** — a static heuristic over a fixed identifier table.

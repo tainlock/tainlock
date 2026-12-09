@@ -633,7 +633,8 @@ is the converse alignment: a schema that demands authentication over a
 Tainlock profile declaring no action capability is an under-declaration
 leaving the gate blind. `authenticationPolicy` is a signal about
 authentication requirements the platform will enforce — it is NOT a risk
-rating, and AppIntents 27.0 ships no schema risk metadata (verified absent;
+rating, and AppIntents ships no app-visible schema risk metadata (verified absent
+on 27.2;
 §14's absence claim is the upgrade trigger if that changes).
 
 **Honest limits, stated plainly:** Tainlock cannot gate an intent that never

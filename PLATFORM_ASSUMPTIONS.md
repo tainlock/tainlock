@@ -1025,7 +1025,8 @@ regex: public enum Attachment : Swift(\.|::)Sendable, Swift(\.|::)Equatable \{\n
 
 ## 13a. `TranscriptErrorHandlingPolicy` and `ContextOptions` (iOS/macOS 27)
 
-**Confidence: DOCUMENTED (interface-verified against SDK 27.0).** This entry
+**Confidence: DOCUMENTED (interface-verified against SDK 27.0 beta 4, and
+re-verified on the 27.2 release, build 27B52, by the claim below).** This entry
 exists because P45 item 9 asked for it and AUDIT_REPORT_P51 F-21 found it had
 never been carried out. The question P45 posed, in its own words: *"whether
 any transcript-error path can silently drop accumulated taint."*
@@ -1034,8 +1035,9 @@ any transcript-error path can silently drop accumulated taint."*
 
 ### What the SDK actually ships
 
-Both types exist under SDK 27.0, verified in
-`MacOSX27.0.sdk/…/FoundationModels.swiftinterface`:
+Both types exist under SDK 27.0 beta 4, verified in
+`MacOSX27.0.sdk/…/FoundationModels.swiftinterface`, and under 27.2
+(`fm-transcript-error-handling-policy-and-context-options`):
 
 ```swift
 public struct TranscriptErrorHandlingPolicy : Sendable {           // :2754
@@ -1208,7 +1210,8 @@ regex: public static (?:var|let) (?!core3:|coreAdvanced3:)\w+: FoundationModels(
 
 ## 14. App Intents authentication, confirmation, and the (absent) schema risk metadata
 
-**Assumptions** (all verified under SDK 27.0; each is the load-bearing fact
+**Assumptions** (first verified under SDK 27.0 beta 4; the interface claims
+below re-verified on the 27.2 release, build 27B52; each is the load-bearing fact
 behind the App Intents gate integration):
 
 1. **`IntentAuthenticationPolicy` has exactly three cases** —
@@ -1235,7 +1238,10 @@ behind the App Intents gate integration):
    `requestConfirmation()` form only; mapping it to the conditions form would
    hand the skip decision to code outside the gate
    (`IntentControlMapping` pins this).
-4. **AppIntents 27.0 ships NO schema-derived risk metadata.** No
+4. **AppIntents ships NO app-visible schema risk metadata** (absent in
+   27.0 beta 4 and in 27.2). Apple's WWDC26 Session 347 describes risk
+   metadata the system assigns INTERNALLY when an intent adopts a schema,
+   and uses for its own confirmations; none of it is exposed. No
    risk/destructiveness field exists on intents, schemas, or entities for an
    app to override in any direction; the only `destructive` spellings in the
    module are UI styles (`ConfirmationActionName.custom(destructive:)`,
