@@ -574,12 +574,18 @@ every sdk-check claim below is machine-checked):**
      third-party `LanguageModel`s (not probed); whether the ordering is a
      contract, since the API reference does not state it; and any OS build
      other than the two above.
-   - **What Tainlock does with it today: nothing.** Tainlock ships no
-     `onToolCall` or `historyTransform` adapter. The per-call seam Tainlock
-     implements is `GuardedTool`/`ToolCallGate`, which wraps the tool. Its
-     refusal also throws from the tool call and also ends the turn (the
-     SDK wraps it in `ToolCallError`); what it adds is the verdict, the
-     audit record, and the session taint.
+   - **What Tainlock does with it (P55).** An EXPERIMENTAL adapter,
+     `TainlockProfileHooks` with `.tainlockGatedToolCalls(_:)`, decides
+     each call through `ToolCallGate` from inside `onToolCall`, exactly as
+     `GuardedTool` decides it, records the output from `onToolOutput`, and
+     runs a tripwire: an output for a call it refused, or never saw, is a
+     `.securityEvent`, raises the session to `.untrusted`, and ends the
+     turn. It is WEAKER than `GuardedTool`: the tool body runs after the
+     hook returns, outside the gate, with no re-validation in between.
+     `GuardedTool` wraps the tool, re-validates immediately before the
+     body, and adds the verdict, the audit record and the session taint;
+     its refusal also throws and also ends the turn (the SDK wraps it in
+     `ToolCallError`).
    - The machine claim `fm-no-per-call-tool-decision-hook` is unchanged: it
      checks absence of the enumerated verdict-TYPE spellings, which still
      holds on 27.2, and is not a universal proof.

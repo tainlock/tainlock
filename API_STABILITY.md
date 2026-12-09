@@ -308,14 +308,16 @@ surface is a public type, its docstring carries an `> Experimental:` admonition
   the iOS/macOS 27 model-slot decorator (`TainlockGuardedModel`,
   `GuardedModelBoundary`, `GuardedModelDestination`,
   `GuardedModelRequestContext`, `ModelDestinationDeclaring`,
-  `SessionToolPosture`), session staging
+  `SessionToolPosture`), the iOS/macOS 27 `DynamicProfile` hook adapters
+  (`TainlockProfileHooks` and its `.tainlockGatedToolCalls(_:)` modifier,
+  P55), session staging
   (`ModelSessionTaint.stage(inheriting:label:)`), context-compaction
   carry-forward (`TranscriptCompactionKind`, and
   `ModelSessionTaint.recordCompaction`/`ingestSummary`), and the token budget
   surface (`TokenBudget`, `TokenCounting`, `TokenBudgetLedger`,
   `SystemLanguageModelTokenCounter`) sit directly on an Apple SDK that is itself still moving (see the
   naming note in `ToolCallGate.swift`: hooks described at WWDC 2026 do not exist
-  in the shipping SDK). The adapter surface therefore tracks that SDK and is not
+  in the 26.x SDKs, and the 27 hooks' behaviour is observed, not contracted). The adapter surface therefore tracks that SDK and is not
   pinned. What the adapter delegates to — `Tainlock.guardAction` and the policy
   vocabulary — is stable; how it reaches it is not.
 - **The `tainlock-audit` plugin surface** — the plugin verb, its options

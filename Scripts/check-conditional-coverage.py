@@ -221,6 +221,18 @@ COVERAGE = {
         "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
         "_version:": "xcode27",
     },
+    # P55: the DynamicProfile hook adapters (onToolCall/historyTransform glue)
+    # and their glue tests, behind the same SDK-27 discriminator.
+    "Sources/TainlockFM/ProfileHookAdapters.swift": {
+        "os(iOS)": "xcode27",
+        "os(visionOS)": "xcode27",
+        "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
+    },
+    "Tests/TainlockFMTests/ProfileHookAdaptersTests.swift": {
+        "os(iOS)": "xcode27",
+        "os(visionOS)": "xcode27",
+        "canImport(_CoreSpotlight_FoundationModels)": "xcode27",
+    },
 }
 
 

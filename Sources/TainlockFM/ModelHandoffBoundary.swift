@@ -19,7 +19,7 @@
 //  (`DynamicProfile.model(_:)`): first seen in 27.0 beta 4, verified on the
 //  27.2 release (build 27B52). 27.2 also ships `onToolCall`, a documented
 //  pre-execution veto with no verdict type (PLATFORM_ASSUMPTIONS.md §12
-//  item 4). Tainlock installs itself in none of these, so this control gates
+//  item 4). This control is installed in none of these, so it gates
 //  the HOST'S OWN transport call on every SDK: the app hands its outbound
 //  context to `guardHandoff`, and the transport runs inside the guarded
 //  body or not at all. If the OS escalates a session to a server model

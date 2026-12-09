@@ -268,6 +268,31 @@ public struct ToolCallGate: Sendable {
         toolOutputTrust: TrustLevel = .untrusted,
         perform body: () async throws -> Output
     ) async throws -> Output {
+        try await run(
+            request, egress: egress, toolMetadata: toolMetadata, summary: summary,
+            sessionSignals: sessionSignals, sessionInjectionSignals: sessionInjectionSignals,
+            session: session, toolOutputTrust: toolOutputTrust, adapterProvenance: [],
+            perform: body)
+    }
+
+    /// The one implementation behind ``run(_:egress:toolMetadata:summary:sessionSignals:sessionInjectionSignals:session:toolOutputTrust:perform:)``.
+    /// `adapterProvenance` lets a Tainlock adapter state, on EVERY record of
+    /// the decision (refusals included), how the decision was reached — the
+    /// `onToolCall` hook adapter uses it to say the body runs outside the
+    /// gate. Metadata only: no verdict reads it.
+    @discardableResult
+    func run<Output: Sendable>(
+        _ request: ToolCallRequest,
+        egress: EgressCheck? = nil,
+        toolMetadata: ToolMetadata? = nil,
+        summary: String? = nil,
+        sessionSignals: Set<CanonicalizationSignal> = [],
+        sessionInjectionSignals: Set<InjectionSignal> = [],
+        session: ModelSessionTaint? = nil,
+        toolOutputTrust: TrustLevel = .untrusted,
+        adapterProvenance: [String],
+        perform body: () async throws -> Output
+    ) async throws -> Output {
         // VERSION BEFORE DATA: capture the generation of every piece of
         // mutable state this decision will read — the pin table, the
         // session's exposure ratchet — BEFORE reading it. The captures seal
@@ -289,7 +314,8 @@ public struct ToolCallGate: Sendable {
         // Cross-agent attribution: the initiating party's identity rides every
         // record of this decision — the refusal paths below included — as an
         // `initiated-by:` note. Metadata only; the verdict never reads it.
-        let initiatorProvenance = request.initiatedBy.map { [$0.initiatorNote] } ?? []
+        let initiatorProvenance = (request.initiatedBy.map { [$0.initiatorNote] } ?? [])
+            + adapterProvenance
         var sessionProvenance: [String] = []
         var liveSessionSignals: Set<CanonicalizationSignal> = []
         var liveSessionInjectionSignals: Set<InjectionSignal> = []
@@ -763,6 +789,63 @@ public struct ToolCallGate: Sendable {
 // End-to-end behavior (a live model actually invoking the wrapped tool) needs
 // a real iOS 26+ device or simulator. The gating logic itself is exercised by
 // the cross-platform tests against `ToolCallGate` directly.
+// MARK: - Adapter-originated records
+
+extension ToolCallGate {
+    /// Append a record a Tainlock ADAPTER originates on this gate's own audit
+    /// log — the `onToolCall` hook adapter's refusal of a tool the host never
+    /// registered with it, and its veto tripwire. Same chain, same durability
+    /// path as every gate record, so an auditor reads one evidence trail.
+    /// Existing outcomes only (`.denied`, `.securityEvent`); no new wire value.
+    func recordAdapterEvent(
+        toolName: String,
+        outcome: AuditEntry.Outcome,
+        incomingTrust: TrustLevel,
+        provenance: [String]
+    ) async {
+        await tainlock.audit.appendDurably(AuditEntry(
+            timestamp: Date(),
+            intentName: toolName,
+            capabilities: (capabilities[toolName] ?? Capability()).rawValue,
+            incomingTrust: incomingTrust,
+            disposition: "deny",
+            injectionSignals: [],
+            provenance: provenance,
+            outcome: outcome))
+    }
+}
+
+// MARK: - The one construction of a model-authored call
+
+extension ToolCallRequest {
+    /// The request for a tool call the MODEL authored: every argument leaf
+    /// tainted at the session's effective exposure with a
+    /// `<tool>.<path>` origin, and the decision to call attributed to the
+    /// same exposure. `GuardedTool` and the `onToolCall` hook adapter both
+    /// build their request here, so the two entry points cannot drift apart
+    /// (the equivalence the hook adapter's tests pin).
+    static func modelAuthored(
+        toolName: String,
+        leaves: [(path: String, text: String)],
+        exposure: TrustLevel
+    ) -> ToolCallRequest {
+        ToolCallRequest(
+            toolName: toolName,
+            arguments: leaves.map {
+                ToolArgument(
+                    label: $0.path,
+                    value: Tainted($0.text, trust: exposure, origin: "\(toolName).\($0.path)"))
+            },
+            initiatorTrust: exposure)
+    }
+}
+
+/// Marks a tool that already runs every call through ``ToolCallGate`` inside
+/// its own body (``GuardedTool``). The `onToolCall` hook adapter passes such
+/// a tool straight through, so one call is one decision, one budget charge
+/// and one prompt. Package-scoped: only Tainlock's own wrapper may claim it.
+package protocol PerCallGatedTool {}
+
 #if canImport(FoundationModels)
 import FoundationModels
 
@@ -960,17 +1043,10 @@ public struct GuardedTool<Base: Tool>: Tool where Base.Arguments: Generable, Bas
         } else {
             effectiveExposure = exposure
         }
-        let leaves = Self.leaves(of: arguments.generatedContent, at: "")
-        let request = ToolCallRequest(
+        let request = ToolCallRequest.modelAuthored(
             toolName: base.name,
-            arguments: leaves.map {
-                ToolArgument(
-                    label: $0.path,
-                    value: Tainted($0.text, trust: effectiveExposure, origin: "\(base.name).\($0.path)")
-                )
-            },
-            initiatorTrust: effectiveExposure
-        )
+            leaves: ModelAuthoredArguments.leaves(of: arguments.generatedContent, at: ""),
+            exposure: effectiveExposure)
         return try await gate.run(
             request,
             // Read LIVE at every call, not frozen at construction: a tool
@@ -987,14 +1063,23 @@ public struct GuardedTool<Base: Tool>: Tool where Base.Arguments: Generable, Bas
             try await base.call(arguments: arguments)
         }
     }
+}
 
+@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+extension GuardedTool: PerCallGatedTool {}
+
+/// Argument flattening shared by `GuardedTool` and the `onToolCall` hook
+/// adapter (which sees `Transcript.ToolCall.arguments`, not a typed
+/// `Arguments` value). Non-generic so both can call it.
+@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+enum ModelAuthoredArguments {
     /// Flatten generated content into (path, text) leaves. Non-string scalars
     /// are stringified so they still participate in the circuit-breaker
     /// fingerprint; an argument kind this code does not know is represented
     /// by its JSON form rather than dropped (fail closed: unknown content
     /// still gets scanned and fingerprinted). A literal dot in a key is
     /// escaped so `{"a.b": …}` cannot collide with the nested `{a: {b: …}}`.
-    private static func leaves(
+    static func leaves(
         of content: GeneratedContent, at path: String
     ) -> [(path: String, text: String)] {
         func join(_ parent: String, _ key: String) -> String {

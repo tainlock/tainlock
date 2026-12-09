@@ -139,15 +139,16 @@ action, through `TainlockFM`'s `ModelHandoffGate`:
   tainted-private shape for BOTH — Apple's PCC privacy claims are outside
   Tainlock's trust base, and the ambiguity resolves strict. Provider labels
   are attribution metadata only; no policy row is keyed on a spelling.
-- **Configuration-level enforcement, stated plainly.** Tainlock does not
-  install itself in a platform hook; the host calls the gate, so the gate
+- **Configuration-level enforcement, stated plainly.** This control is
+  installed in no platform hook; the host calls the gate, so the gate
   governs the HOST'S own transport call. Under the 26.x SDKs there was no
   hook to install in: FoundationModels had **no server-model, escalation, or
   handoff API** (verified against the iOS 26.5 swiftinterface —
   PLATFORM_ASSUMPTIONS.md §10). The 27 SDKs ship
   `PrivateCloudComputeLanguageModel`, profile-level model switching, and
-  `onToolCall` as a documented pre-execution veto (§10, §12 item 4, §13);
-  Tainlock ships no adapter for any of them. If a future OS escalates a session internally,
+  `onToolCall` as a documented pre-execution veto (§10, §12 item 4, §13).
+  Tainlock adapts neither handoff surface; its experimental `onToolCall`
+  adapter gates tool calls, not handoffs. If a future OS escalates a session internally,
   mid-session and hook-free, **Tainlock cannot gate that path — it can only
   preempt it** by constraining policy-unacceptable sessions to on-device
   models at creation/stage-transition time
@@ -305,8 +306,8 @@ swiftinterface; pinned by test so it can never silently look closed):
   posture (it structurally cannot emit `.required`); the per-*call* decision
   remains `ToolCallGate`/`GuardedTool`. The 27 SDKs' per-call point is
   `onToolCall`, a pre-execution veto with no verdict type
-  (PLATFORM_ASSUMPTIONS.md §12 item 4), and Tainlock ships no adapter for
-  it.
+  (PLATFORM_ASSUMPTIONS.md §12 item 4); Tainlock's EXPERIMENTAL `TainlockProfileHooks.tainlockGatedToolCalls` adapter routes it through `ToolCallGate`; `GuardedTool` stays the stronger seam (see "The
+  DynamicProfile hook adapters" below).
 
 **What compiles this, and what a green badge therefore covers.** The
 decorator's *decisions* live in `GuardedModelBoundary`, which carries no
@@ -363,6 +364,72 @@ honest. It fails when:
 The in-job `--verify-toolchain` half asserts the toolchain the runner actually
 *gave*. The image's default is 27.1, not the pin, so asking is not the same as
 receiving.
+
+## The DynamicProfile hook adapters (iOS/macOS 27 `onToolCall`)
+
+iOS 27 ships `LanguageModelSession.DynamicProfile` hooks, and Apple's WWDC26
+Session 347 presents `onToolCall` as the place to enforce confirmations: a
+throw means "the tool is never executed". `TainlockProfileHooks` with
+`.tainlockGatedToolCalls(_:)` (EXPERIMENTAL) plugs `ToolCallGate` into that
+hook. It is a new ENTRY POINT to existing semantics: each call is decided by
+`ToolCallGate.run` with the request `GuardedTool` builds (one shared
+constructor), so the disposition, the audit outcome, the injection signals
+and the provenance match `GuardedTool`'s for the same inputs
+(`ToolCallHookCoreTests` H1, a seeded matrix). A tool the host did not
+register with the adapter is refused on the gate's own audit chain. A tool
+already wrapped in `GuardedTool` is passed straight through: one decision,
+one budget charge, one prompt. Tool output is recorded into the session from
+`onToolOutput` at the tool's declared trust (default `.untrusted`).
+
+**Weaker than `GuardedTool`, by construction.** The gate decides with an
+EMPTY body and the platform runs the tool after the hook returns, outside
+the gate:
+- the decision token's second re-validation runs before the empty body, not
+  before the tool, so a pin or exposure change in between is NOT caught
+  (pinned as a residual, H11);
+- the token is spent on the empty body, not bound to the execution;
+- that the body receives the arguments the hook saw is OBSERVED (14 of 14
+  calls, macOS 27.2.1), not guaranteed;
+- the admission record attests admission only. Every record of a hook
+  decision carries an `execution: outside-gate` provenance line, and
+  execution is confirmed only by the session-log line `onToolOutput` writes.
+
+`GuardedTool` re-validates immediately before the body and runs it inside
+the gate. Where that window matters, wrap the tool.
+
+**The veto is observed, not contracted, so there is a tripwire.** The API
+reference states only that a throw propagates. If an OS stopped honouring the
+throw, the adapter would silently become an observer. The call ids match
+across hooks (observed), so the core keeps the calls it refused and the calls
+it has seen. An output for a refused call, or for a call it never saw, is
+recorded as a `.securityEvent`, raises the session to `.untrusted`, and ends
+the turn so the model does not read the output (H7, H8). It cannot undo the
+side effect: the body already ran. Both sets are bounded at 1024 and cleared
+at each turn boundary (`onPrompt`); outstanding calls leave the set when
+their output arrives, so a long tool loop does not false-trip (T1), and at
+the cap a new call is refused rather than tracked blind.
+
+**What a refusal does to the session (observed, macOS 27.2.1).** It ends the
+turn: `respond` throws `ToolCallError`, and the platform rolls the turn,
+the user's prompt included, out of the transcript, so the host must catch
+and resend. Parallel calls are decided concurrently; when one is refused,
+its admitted siblings in the same batch still START, and are cancelled. A
+sibling body that ignores cancellation runs to completion with no
+`onToolOutput`, so the tripwire cannot see it. Each sibling was admitted by
+the gate on its own, so no refused call runs; what is lost is observation.
+A headless checkpoint throws `checkpointUnavailable` and writes the pending
+record as everywhere else; a pending record is UX only, and the host
+resends.
+
+**Honest limits.** The adapter governs only tools in a profile the host
+composed with the modifier. It was observed only on macOS 27.2/27.2.1 with
+the on-device model, not on iOS, visionOS, PCC or third-party models.
+Argument ORDER can differ from `GuardedTool`'s (content parsed from JSON
+lists keys sorted; typed arguments use declaration order), so the provenance
+lines and the budget's repeat-call fingerprint can differ between the two
+paths for equal arguments; no decision reads the order. A host that lists a
+bare tool in `tools:` but registers its `GuardedTool` in the profile gets
+two decisions and two prompts, the fail-closed direction. ASSUMPTIONS.md B23.
 
 ## The multi-agent / MCP boundary (A2A)
 
@@ -1089,6 +1156,7 @@ absent policy.
 | **PersistedTaint (persistence boundary)** | A value stored through the envelope keeps its trust, provenance, and canonicalization signals across the session boundary — persistence cannot launder taint. Decoding is fail-closed against hostile bytes: unknown format version, unknown trust label, or any structurally missing field restores `.untrusted` with the degradation on record; stored provenance notes are canonicalized, flattened, and bounded before they can reach an audit record; every restored value carries a `restored-from-persistence` note; `restored(floor:)` merges strictest-wins (tighten only). Printing an envelope masks the payload, same rule as `Tainted`. | Integrity of the store itself: there is **no MAC or signature** over the record, so an adversary with write access to the store can rewrite the label and the restore will believe it (same adversary class as in-process memory patching — out of scope). Anything about values persisted raw, bypassing the envelope — their provenance is simply gone. | App persists `unsafeValue` raw and re-labels it on load (the classic memory-poisoning launder); or an attacker with container write access edits the stored trust field. | `Assurance` TLK009 flags persistence of derived content outside the envelope; platform data protection on the store; `restored(floor: .untrusted)` for shared stores; the raw-persistence launder is pinned by a test so the limitation stays visible. |
 | **SystemSurfaceBoundary (WWDC26 / iOS 27 system surfaces)** | Text from onscreen awareness, Siri personal context, and the system-shipped Foundation Models tools whose output originates outside the app — `OCRTool`, `BarcodeReaderTool`, and the `SpotlightSearchTool` semantic-search RAG (iOS 27; `PLATFORM_ASSUMPTIONS.md` §12) — ingests canonicalize → injection-scan (label-independent, `ScanInputBudget`-bounded) and is tainted at the surface's documented level — `.userProvided` at most for personal context, `.untrusted` for everything else; no parameter, surface, or content produces `.trusted`, and the one knob (`floor:`) only tightens. The rule generalizes P36's OCR labelling to every system tool: "the system delivered it" says who CARRIED the content, never who AUTHORED it. A hostile source label is flattened and bounded before it can enter provenance. | That the host routes system-delivered text through it — a raw string handed to the model bypasses it exactly as any raw string bypasses `Tainted`. Detection of novel injection phrasing (presence-based tier). PII screening (run `SensitiveDataDetector` separately). | The developer consumes a system surface without the front door and labels the text first-party. | `Assurance` TLK003/TLK010/TLK012 flag the shapes of that misuse it can see; the gate still fires on whatever labels do reach it. Corpus `SYS-001`. |
 | **InstructionChannel (iOS 27 runtime instructions / "skills")** | The trust boundary for instruction sets composed at RUNTIME (`DynamicInstructions`). Because instructions exist to be obeyed, the boundary REFUSES rather than shapes: a `.staticFirstParty` or `.runtimeComposed(.trusted)` set installs (and is still scanned label-independently, findings recorded); a `.userProvided` set installs and taints the session to `.userProvided`; a `.runtimeComposed(.untrusted)` set NEVER installs. Deactivation is the mirror of injection: a security-relevant set is always at least gated (`.requiresConfirmation`), and under any escalating injection marker it is `.refused` regardless of confirmation — the refusal records the escalating `instructionSuppression` marker, staling in-flight gated decisions (`.staleDecision`) and staying refused for the session's life. Names are keyed on exact bytes, canonical-form-identical, signal-free, and bounded (the `ConsentGrant`/`SourceIdentity` rule). | Anything the host installs WITHOUT the channel; a host that screens then ignores the verdict (configuration-level, like the handoff boundary: Tainlock installs itself in no platform hook, so the host must call the channel and honor it; PLATFORM_ASSUMPTIONS.md §12 item 4); a mislabelled source (`.trusted` claimed for web content installs — the label-independent scan still records what it finds). | The host assembles a runtime "skill" from downloaded content and installs it without declaring provenance, or deactivates a safety preamble on the model's say-so. | `Assurance` TLK013/TLK014 flag the misconfiguration shapes; the sticky `instructionSuppression` escalation and the staleness refusal bound the damage of a refused suppression; ASSUMPTIONS.md B12. Corpus `SKL-001`. |
+| **TainlockProfileHooks — `onToolCall` adapter (iOS/macOS 27, EXPERIMENTAL)** | Each model tool call in a profile composed with `.tainlockGatedToolCalls(_:)` is decided by `ToolCallGate.run` from inside `onToolCall`, with the request `GuardedTool` builds — same disposition, audit outcome, signals and provenance for the same inputs (H1). An unregistered tool is refused on the gate's chain; a `GuardedTool` passes through (one decision). Output is recorded from `onToolOutput` at the declared trust. A tripwire records an output for a refused or never-seen call as a `.securityEvent`, raises the session to `.untrusted`, and ends the turn. | Re-validation between the decision and the tool body (the body runs after the hook returns, outside the gate); that the body receives the arguments the hook saw (observed, not guaranteed); observation of an admitted sibling whose body ignores cancellation after another call in the batch is refused; anything on iOS, visionOS, PCC or third-party models (not probed); undoing a side effect the tripwire detects. | A pin or exposure change lands between the hook's admission and the tool body; an OS stops honouring the veto; a host lists a bare tool but registers its GuardedTool (two decisions). | `GuardedTool` (re-validates immediately before the body); the tripwire (detection after the fact); `execution: outside-gate` provenance on every hook record; ASSUMPTIONS.md B23; `ToolCallHookCoreTests` H1–H11, T1. |
 | **ProvenanceEnvelope / ProvenanceVerifier (cross-boundary provenance)** | A `Tainted` label crosses a process/device boundary WITH its value: Ed25519-signed, domain-separated envelope over the fail-closed `PersistedTaint` record. A forged or tampered envelope opens `verified == false` and the value enters `.untrusted` with the high-risk signal set seeded; a valid signature does not exempt the payload from the structural fail-closed decode; an arrival with no envelope defaults to `.untrusted`; input is size-bounded before the payload is materialized. | Freshness (a static envelope can be replayed — see the boundary section), key distribution, that other apps seal at all, or the Swift TYPE of the payload (the signature binds bytes: under one sealing key a JSON-compatible envelope sealed for one record type decodes as another — dedicate a key per channel or embed a discriminator in the value). Not a general interchange format yet (the P40 seed). | An attacker replays an old legitimately-sealed envelope, or the developer trusts an arrival that never went through `open`. | The no-envelope default is `.untrusted`; TLK012 (heuristic) flags cross-boundary parameters consumed at `.trusted`; the gate and trifecta deny still apply to whatever label results. |
 | **AnomalyDetector** | Deterministic sliding-window correlation surfaces probing bursts, intent loops (T4 Resource Overload, Agentic Threats & Mitigations v1.0 — no ASI 2026 equivalent), trust escalation, and repeated auth failures from the decision stream. The sample window is pruned by time AND hard-capped in size (oldest shed first), so a decision flood — the very burst it detects — cannot grow the detector's memory without bound. All window/interval math runs on a **monotonic clock** (the continuous/uptime clock, sampled when the entry is observed), never on the entry's wall-clock timestamp: stepping the device clock — user change, NTP jump, backgrounding skew — can neither expire a probing burst in progress nor hold stale samples alive, and observation order is clamped non-decreasing even against a misbehaving time source. Wall-clock timestamps survive only as display metadata (`observedAt`). Garbage-configured windows (NaN/negative) resolve to zero-width — a disabled heuristic — and oversized/infinite windows clamp to a finite ceiling; garbage count thresholds (zero/negative) likewise resolve to a disabled heuristic rather than raising an event on every observation; none of these can trap, flood the event stream, or unbound retention. | Detection of slow/low attacks below threshold; it is heuristic, not a guarantee. A threshold configured larger than the window cap can never fire (fails toward a missed heuristic signal, never toward unbounded growth). Clock defense covers casual/accidental skew: a determined local attacker who controls the **monotonic** clock itself (kernel-level compromise) is out of scope for an application-layer detector. Windows are observation-time: replaying archived entries counts them as happening now — wire the detector to the live audit stream, not to an archive. | Attacker paces activity below the configured thresholds; or steps the wall clock hoping to blind the window (handled — windows are monotonic). | Tune thresholds per app; treat events as triage signals, not verdicts; combine with egress + canary evidence. |
 | **Assurance** | Static detection of the common, dangerous developer misconfigurations (TLK001–TLK014). | Detection of every possible misuse — full taint enforcement would require compiler/macro integration. | A misconfiguration pattern outside the fourteen rules. | Expand rule set over time; pair with code review; an empty result is "no known misconfig found," **not** a proof of safety. |
@@ -1249,6 +1317,7 @@ claims is worth as little as a policy that silently changes its meaning.
 
 | Revision | Library | Scope |
 | --- | --- | --- |
+| 24 | 0.2.0 | **The `onToolCall` adapter, and a session inbox (P55).** New EXPERIMENTAL control `TainlockProfileHooks.tainlockGatedToolCalls`: Foundation Models' own `onToolCall` hook decides each model tool call through `ToolCallGate` with the request `GuardedTool` builds (one shared constructor; equivalence pinned by a seeded matrix). It is weaker than `GuardedTool` and says so on every record: the tool body runs after the hook returns, outside the gate, without re-validation. A tripwire turns an output for a refused or never-seen call into a `.securityEvent` and an `.untrusted` session, because the veto is stated in a WWDC session and observed on macOS 27.2, not stated in the API reference. `ModelSessionTaint` gains a synchronous inbox (`PendingSessionFindings`) that every read absorbs first, for adapters that cannot await it. Observed on the live model before building: parallel hooks run concurrently; when one is refused its admitted siblings still start; a throwing body fires no `onToolOutput`; `historyTransform` runs off the main thread; the body receives the hook's arguments. ASSUMPTIONS.md B23; COMPLIANCE.md C29. |
 | 23 | 0.2.0 | **Correction: `onToolCall` is a pre-execution veto, not an observer (P52-F10, P54).** Revisions 19 and 20 say the iOS 27 beta ships no verdict-returning hook, that `onToolCall` is a throwing observer, and that 27 ships no per-call decision hook. Those rows stay as written; this row supersedes that wording. Apple's WWDC26 Session 347 states that a throw from `onToolCall` means "the tool is never executed" and calls it the place to enforce confirmations, and on macOS 27.2 with the on-device model a throw ran the tool body 0 times (P52: 10 of 10; P54: 5 of 5) and ended the turn with `ToolCallError`. `historyTransform` is a non-throwing transform whose result applies to one inference only. What still holds: neither returns a verdict type (`fm-no-per-call-tool-decision-hook` verifies on 27.2), and Tainlock ships no adapter for either. No guarantee changes: the repository understated the platform. What changes is the stated REASON `ModelHandoffGate`, `InstructionChannel` and `SessionToolPosture` are configuration-level. It is now that Tainlock installs itself in no platform hook and the host must call it, not that no hook exists. Not established: iOS, visionOS, PCC and third-party models, and whether the ordering is an API contract (PLATFORM_ASSUMPTIONS.md §12 item 4). |
 | 22 | 0.2.0 | **Context compaction as a laundering channel (summarization poisoning).** New control `TainlockFM.CompactionBoundary`: transcript compaction — the `foundation-models-utilities` history modifiers (`droppingCompletedToolCalls`/`rollingWindow`/`summarizeHistory(entryThreshold:model:)`; PLATFORM_ASSUMPTIONS.md §12b, verified against the package sources at commit 376ca60, README-vs-source trigger mismatch recorded) — may reduce TOKENS but never TAINT. Carry-forward is unconditional by construction because `ModelSessionTaint` is session-scoped and never transcript-derived; the two escape hatches are closed by `ingestSummary` (a summary re-enters as model output at the session's exposure, is scanned label-independently, and advances the exposure generation on a new marker so an in-flight decision stales — the Unit 42 shape) and `recordCompaction` (no trust knob; audit chain and signal sets untouched — trim is not forgetting). `GuardedModelBoundary` observes transcript rewrites it can see; `Assurance` gains TLK017 (heuristic); a new session rebuilt from a compacted transcript still needs `stage(inheriting:)`. Tainlock takes NO dependency on the utilities package. Corpus v1.8.0 adds MEM-007 (detectable poisoned summary) and MEM-008 (the arXiv:2606.04329 "V-S3" manipulable-trigger padded variant), both defended; ASSUMPTIONS.md gains B17; COMPLIANCE.md gains C28. |
 | 21 | 0.2.0 | **App Intent parameters as taint sources, and the App Intents layer as the primary gate.** From the 2026-08 App Intents audit (three missed surfaces). New control `TainlockFM.IntentParameterBoundary`: parameter/entity-field values ingest by ORIGIN (`.userComposed`→`.userProvided`; `.assistantFilled`/`.entityStored`/`.crossApp`→`.untrusted`; `.trusted` unrepresentable, floor tighten-only, names attribution-only) — provenance, not immediacy, decides, closing the Session 347 timer-label round trip (corpus v1.7.0 adds MEM-006, defended). The bridge gains the outbound direction: `IntentControlMapping` names the Apple control per disposition, with a Tainlock-demanded confirmation mapping ONLY to the unconditional `requestConfirmation()` form (the conditions form lets the system skip; `AppIntentsControl` cannot carry `ConfirmationConditions` by construction). The locked-device surface: the platform default `authenticationPolicy` is `.alwaysAllowed` (runs on a locked device; §14 executable pin), so `tainlock-audit` gains TLKA006/007 (destructive intent with no/`.alwaysAllowed`/cross-device-satisfiable policy — hints, never "verified safe") and `Assurance` gains TLK015/016 (schema-alignment heuristics; TLK016 is TLKA006's runtime twin, deliberately a pair). PLATFORM_ASSUMPTIONS.md gains §14 (four machine-checked claim blocks incl. the no-schema-risk-metadata absence claim as the upgrade trigger); ASSUMPTIONS.md gains A19/A20/B16. |

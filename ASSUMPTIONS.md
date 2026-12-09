@@ -114,6 +114,7 @@ compromised."; `CLAUDE.md` principle 1.
 | B20 | A `TainlockHost` implementation never traps or blocks in a member the gate calls | OPEN | **none — nothing enforces it and no runtime probe is possible**; the contract is documented on the protocol, and static rule TLKA008 is proposed, not built |
 | B21 | Hosts keep contact PII and shapeless secrets out of model request/entry metadata | OPEN | metadata (27.2) is injection-scanned and egress-screened for canaries and card/IBAN/API-key/JWT/e-mail — **not** phone numbers, postal addresses, or the entropy tier, because those misread ordinary ids and timestamps. A phone number or an unknown-format secret placed in metadata leaves unflagged (P52-F6; pinned by M15) |
 | B22 | A server-side model executor sends the request it is given — the per-inference view the decorator screened, and nothing else | OPEN | **none in-process** — Tainlock cannot see below the wrapped executor. Observed only on-device: the executor request carries the `historyTransform` view, and the egress screen inspects that view. No PCC or third-party run was made (P54) |
+| B23 | A throw in `onToolCall` stops that tool's body from running | DETECTION | the adapter's tripwire: an output for a refused or never-seen call is a `.securityEvent`, raises the session to `.untrusted` and ends the turn — after the body ran. `GuardedTool` does not rely on the veto (its body runs inside the gate). Stated in WWDC26 Session 347, observed on macOS 27.2/27.2.1 (on-device model), not in the API reference (P55) |
 | **C. Adversary model** ||||
 | C1 | The attacker has no in-process code execution | OPEN | none in-process; the external anchor detects after the fact |
 | C2 | No OS/kernel, physical, toolchain, or side-channel compromise | OPEN | none — out of scope |
@@ -866,10 +867,10 @@ different mechanism with a different delivery guarantee.
 **If false** — the handoff boundary does not exist for that transport: no
 egress screen sees the outbound context, no policy row fires, nothing is
 audited. This is the handoff-specific instance of the general
-gate-bypass assumption, and it is structural: Tainlock installs itself in no
-platform hook. The 26.x FoundationModels SDKs have no server-model or handoff
-API to intercept; the 27 SDKs ship `PrivateCloudComputeLanguageModel` and
-profile-level model switching, which Tainlock does not adapt
+gate-bypass assumption, and it is structural: this control is installed in
+no platform hook. The 26.x FoundationModels SDKs have no server-model or
+handoff API to intercept; the 27 SDKs ship `PrivateCloudComputeLanguageModel`
+and profile-level model switching, which Tainlock does not adapt
 (`PLATFORM_ASSUMPTIONS.md` §10, §13). So the gate can only govern transports
 the host routes through it.
 
@@ -907,10 +908,13 @@ package ships `Skill(…, allowsDeactivation: true)`, under which the MODEL
 deactivates a skill through the framework's own tool path
 (`PLATFORM_ASSUMPTIONS.md` §12a). Such a deactivation is invisible to this
 channel unless the host routes it here or gates the underlying tool call via
-`ToolCallGate`. This is CONFIGURATION-LEVEL like B11: Tainlock installs
-itself in no platform hook, so it governs the host's own install/deactivate
-calls. (The 27 SDKs do ship `onToolCall`, a documented pre-execution veto
-with no verdict type, and Tainlock has no adapter for it;
+`ToolCallGate`. This is CONFIGURATION-LEVEL like B11: the channel is
+installed in no platform hook, so it governs the host's own
+install/deactivate calls. (The 27 SDKs do ship `onToolCall`, a documented
+pre-execution veto with no verdict type. Tainlock's EXPERIMENTAL
+`tainlockGatedToolCalls` adapter gates TOOL CALLS through it, so a
+package-mediated deactivation that runs as a tool call is gated when the host
+applies it; it does not make this channel's own verdicts self-enforcing.
 `PLATFORM_ASSUMPTIONS.md` §12 item 4.)
 
 **Direction** — OPEN.
@@ -1250,6 +1254,33 @@ stored transcript, not only out of the view.
 recording model over `SystemLanguageModel`, macOS 27.2.1 26B131, 2026-12-09);
 PLATFORM_ASSUMPTIONS.md §12b. No PCC or third-party executor was run.
 
+
+#### B23 — A throw in `onToolCall` stops that tool's body from running
+
+> When `TainlockProfileHooks.tainlockGatedToolCalls` refuses a call by
+> throwing from `onToolCall`, the platform does not run that tool's body.
+
+**If false** — the adapter refuses and the tool runs anyway: the gate's
+refusal is recorded, and the side effect happens. The adapter silently becomes
+an observer.
+
+**Direction** — DETECTION.
+
+**Compensating control** — the tripwire. The adapter keeps the call ids it
+refused and the ids it has seen (they match across `onToolCall` and
+`onToolOutput`, observed), and an output for a refused or never-seen call is
+recorded as a `.securityEvent`, raises the session to `.untrusted`, and ends
+the turn so the model does not read the output. It detects AFTER the body ran
+and cannot undo it, and it sees nothing if `onToolOutput` does not fire.
+`GuardedTool` does not rely on the veto at all: its body runs inside the gate.
+
+**Source** — WWDC26 Session 347 ("if this callback throws an error, then the
+tool is never executed"); observed on macOS 27.2 (P52, 10 of 10) and 27.2.1
+(P54 and P55, 5 of 5 and every refused call since) with the on-device model.
+Not stated in the API reference; not checked on iOS, visionOS, PCC or
+third-party models. PLATFORM_ASSUMPTIONS.md §12 item 4. Also observed: when
+one of several parallel calls is refused, its admitted siblings still start,
+and a sibling that ignores cancellation completes with no `onToolOutput`.
 ---
 
 ## C. Adversary model assumptions
