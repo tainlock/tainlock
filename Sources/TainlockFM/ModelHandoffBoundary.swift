@@ -16,9 +16,10 @@
 //  26.5 swiftinterface exposes only the on-device `SystemLanguageModel` and
 //  session creation from it (verified 2026-08). The iOS 27.0 beta 4
 //  interface DOES ship `PrivateCloudComputeLanguageModel` and profile-level
-//  model switching (`DynamicProfile.model(_:)`), still with no
-//  verdict-returning interception point — `onPrompt`/`onToolCall` are
-//  throwing observers (verified 2026-08-09). This control therefore gates
+//  model switching (`DynamicProfile.model(_:)`), and both are verified on
+//  the 27.2 release. 27.2 also ships `onToolCall`, a documented
+//  pre-execution veto with no verdict type (PLATFORM_ASSUMPTIONS.md §12
+//  item 4). Tainlock installs itself in none of these, so this control gates
 //  the HOST'S OWN transport call on every SDK: the app hands its outbound
 //  context to `guardHandoff`, and the transport runs inside the guarded
 //  body or not at all. If the OS escalates a session to a server model
@@ -243,12 +244,14 @@ public struct ModelHandoffPolicy: Sendable {
     /// the session on-device-only, because no handoff it might make could be
     /// admitted anyway.
     ///
-    /// This is the control that remains when no interception point exists:
-    /// the shipping SDK selects the model only at session creation
-    /// (`LanguageModelSession(model:…)`) and exposes no server model at all
-    /// today, so on-device-only is currently the SDK's only shape — this
-    /// function is the decision procedure for hosts that add their own
-    /// server-model clients, and for any future model-selection API.
+    /// This is the control that remains where Tainlock cannot gate: the
+    /// 26.x SDKs select the model only at session creation
+    /// (`LanguageModelSession(model:…)`) and expose no server model at all,
+    /// and on the 27 SDKs a profile can switch to
+    /// `PrivateCloudComputeLanguageModel` through a modifier Tainlock does
+    /// not adapt. This function is the decision procedure for hosts that add
+    /// their own server-model clients, compose 27 profiles, or adopt any
+    /// later model-selection API.
     /// Consistent with ``decide(destination:sessionExposure:privateDataInContext:)``
     /// by construction (it calls it). `.unknown` needs no entry here: it is
     /// defined as the strictest of the two concrete rows, so it is denied

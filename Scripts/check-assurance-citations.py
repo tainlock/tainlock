@@ -55,6 +55,19 @@ The residue is a human review obligation and is named here rather than
 implied: when you cite a TLK code as a mitigation, say what failure it
 backstops, and check that is the failure in the cell.
 
+**Check 3 — `onToolCall` / `historyTransform` may not be called observers
+(P52-F10).** Fifteen sites called `onToolCall` a "throwing observer" after
+Apple shipped it as a pre-execution veto (WWDC26 Session 347; observed on
+macOS 27.2, PLATFORM_ASSUMPTIONS.md §12 item 4), and `historyTransform` is a
+non-throwing transform. A sentence in any tracked text file that names either
+hook AND uses the noun "observer(s)" fails. Historical records are exempt
+(`AUDIT_REPORT_*.md`, `REVIEW_FINDINGS.md`, `FINDINGS_POST_P51.md`, and
+THREAT_MODEL.md's dated revision rows), as is this script, whose self-test
+must spell the violation. Deliberately narrow: it matches the noun, not
+"observes" or "observed", so a correction can say what the old text claimed
+without tripping it. It does not catch the same error in other words ("only
+watches", "cannot stop the call"); that residue stays a review obligation.
+
 This is TOOLING, never a runtime security decision.
 
 Usage:
@@ -227,6 +240,55 @@ def check_summary_agreement(summary, detail):
     return failures
 
 
+# Check 3 (P52-F10). Records of what was believed at the time are exempt: the
+# audit reports and findings files are verbatim history, and so are
+# THREAT_MODEL.md's numbered revision rows.
+HISTORICAL_FILES = re.compile(
+    r"^(AUDIT_REPORT_[^/]*\.md|REVIEW_FINDINGS\.md|FINDINGS_POST_P51\.md)$")
+REVISION_ROW = re.compile(r"^\|\s*\d+\s*\|\s*\d+\.\d+\.\d+\s*\|")
+HOOK_FILE_SUFFIXES = (".md", ".swift", ".py", ".yml", ".yaml", ".sh", ".txt")
+HOOK_NAME = re.compile(r"\b(onToolCall|historyTransform)\b")
+OBSERVER_NOUN = re.compile(r"\bobservers?\b", re.IGNORECASE)
+# Sentence ends, table-cell walls, and blank lines all end a sentence.
+SENTENCE_BREAK = re.compile(r"(?<=[.!?;])\s+|\s*\|\s*|\n\s*\n")
+
+
+def hook_observer_sentences(path: str, text: str):
+    """Sentences in `text` that call onToolCall/historyTransform an observer."""
+    if HISTORICAL_FILES.match(path):
+        return []
+    if path == "THREAT_MODEL.md":
+        text = "\n".join("" if REVISION_ROW.match(line) else line
+                         for line in text.splitlines())
+    hits = []
+    for sentence in SENTENCE_BREAK.split(text):
+        flat = " ".join(sentence.split())
+        if HOOK_NAME.search(flat) and OBSERVER_NOUN.search(flat):
+            hits.append(flat[:160])
+    return hits
+
+
+def check_hook_wording(root: Path):
+    out = subprocess.run(["git", "-C", str(root), "ls-files"],
+                         capture_output=True, text=True).stdout
+    failures, scanned = [], 0
+    for path in out.split("\n"):
+        if not path.endswith(HOOK_FILE_SUFFIXES):
+            continue
+        if path == "Scripts/check-assurance-citations.py":
+            continue
+        file = root / path
+        if not file.is_file():
+            continue
+        scanned += 1
+        for hit in hook_observer_sentences(path, file.read_text(encoding="utf-8", errors="replace")):
+            failures.append(
+                f"{path}: calls onToolCall/historyTransform an observer — "
+                f"onToolCall is a pre-execution veto and historyTransform a "
+                f"transform (PLATFORM_ASSUMPTIONS.md §12 item 4): \"{hit}\"")
+    return failures, scanned
+
+
 def run_check(root: Path):
     cited = set()
     for name in DOCS:
@@ -239,6 +301,11 @@ def run_check(root: Path):
         failures.append("ASSUMPTIONS.md: parsed no summary rows or no detail entries — "
                         "the structure moved and this guard is checking nothing")
     failures += check_summary_agreement(summary, detail)
+    hook_failures, hook_scanned = check_hook_wording(root)
+    if hook_scanned == 0:
+        failures.append("check 3 scanned no tracked files — git ls-files returned "
+                        "nothing and the hook-wording check is checking nothing")
+    failures += hook_failures
     if failures:
         print("governance-doc citation guard FAILED:\n")
         for failure in failures:
@@ -246,7 +313,8 @@ def run_check(root: Path):
         return 1
     print(f"governance-doc citations: {len(cited)} codes cited across {len(DOCS)} docs, "
           f"all real and exercised; {len(detail)} assumption details agree with their "
-          f"summary rows.")
+          f"summary rows; no tracked file of {hook_scanned} calls onToolCall or "
+          f"historyTransform an observer.")
     return 0
 
 
@@ -338,12 +406,51 @@ def self_test():
     expect("a denial with no summary row fails",
            any("no summary row" in f for f in check_summary_agreement(summary, detail)))
 
+    # Check 3 — the P52-F10 wording, as it actually read before P54.
+    expect("the pre-P54 PLATFORM_ASSUMPTIONS wording fails",
+           hook_observer_sentences("PLATFORM_ASSUMPTIONS.md",
+               "4. There is no per-call tool decision hook: `onToolCall` exists but is a\n"
+               "   throwing **observer** — no verdict type.") != [])
+    expect("the CLAUDE.md wording, split across lines and capitalised, fails",
+           hook_observer_sentences("CLAUDE.md",
+               "The iOS 27.0 beta interface DOES ship them, as DynamicProfile modifiers\n"
+               "    that are throwing\n    OBSERVERS, not verdict-returning decision hooks "
+               "(`historyTransform`/`onToolCall`).") != [])
+    expect("a table cell is one sentence",
+           hook_observer_sentences("COMPLIANCE.md",
+               "| C25 | x | Configuration-level (`onToolCall` is a throwing observer). |") != [])
+    expect("a Swift comment is scanned too",
+           hook_observer_sentences("Sources/TainlockFM/X.swift",
+               "//  verdict-returning interception point — `onPrompt`/`onToolCall` are\n"
+               "//  throwing observers (verified 2026-08-09).") != [])
+    # ... and what must NOT fail, so the check is not vacuous in the other direction.
+    expect("the corrected wording passes",
+           hook_observer_sentences("PLATFORM_ASSUMPTIONS.md",
+               "`onToolCall` is a pre-execution veto. Until then this item said the "
+               "hook only observes the call.") == [])
+    expect("observer in a different sentence passes",
+           hook_observer_sentences("PLATFORM_ASSUMPTIONS.md",
+               "`onToolCall` is a veto.\n\n`onActivate` / `onDeactivate` observers fire "
+               "on profile switches.") == [])
+    expect("an audit report is history and passes",
+           hook_observer_sentences("AUDIT_REPORT_P52.md",
+               "`onToolCall` is a throwing observer.") == [])
+    expect("a THREAT_MODEL revision row is history and passes",
+           hook_observer_sentences("THREAT_MODEL.md",
+               "| 19 | 0.2.0 | the 27 beta ships no verdict hook (`onToolCall` is a "
+               "throwing observer). |") == [])
+    expect("but a THREAT_MODEL body row does not get that exemption",
+           hook_observer_sentences("THREAT_MODEL.md",
+               "| **InstructionChannel** | x | the iOS 27 beta ships no verdict hook, "
+               "`onToolCall` is a throwing observer |") != [])
+
     # Degenerate input: the parser reports, it never hangs or raises.
     try:
         for text in ["|" * 100_000, "#### B1 —\n" * 20_000, "**Compensating control** —",
                      "‮#### B1 — x\n", "| B1 |" + "x" * 200_000 + "|"]:
             parse_assumptions(text)
             expand_codes(text)
+            hook_observer_sentences("X.md", text)
     except Exception as error:  # noqa: BLE001 — the assertion is "never raises"
         failures.append(f"degenerate input raised {error!r}")
 

@@ -904,10 +904,11 @@ package ships `Skill(…, allowsDeactivation: true)`, under which the MODEL
 deactivates a skill through the framework's own tool path
 (`PLATFORM_ASSUMPTIONS.md` §12a). Such a deactivation is invisible to this
 channel unless the host routes it here or gates the underlying tool call via
-`ToolCallGate`. This is CONFIGURATION-LEVEL like B11: the iOS 27 beta ships no
-verdict-returning interception point (`onToolCall` is a throwing observer,
-`PLATFORM_ASSUMPTIONS.md` §12), so Tainlock governs the host's own
-install/deactivate calls, not a framework hook.
+`ToolCallGate`. This is CONFIGURATION-LEVEL like B11: Tainlock installs
+itself in no platform hook, so it governs the host's own install/deactivate
+calls. (The 27 SDKs do ship `onToolCall`, a documented pre-execution veto
+with no verdict type, and Tainlock has no adapter for it;
+`PLATFORM_ASSUMPTIONS.md` §12 item 4.)
 
 **Direction** — OPEN.
 

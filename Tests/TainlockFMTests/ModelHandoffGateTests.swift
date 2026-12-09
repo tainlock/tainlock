@@ -33,7 +33,7 @@
 //        provider string;
 //    H8  `requiresOnDeviceOnly` is consistent with `decide`: it is true
 //        exactly when every server destination class would be denied — the
-//        configuration-level preemption for a platform with no handoff hook;
+//        configuration-level preemption for a handoff Tainlock cannot gate;
 //    H9  the outbound context is injection-scanned LABEL-INDEPENDENTLY: a
 //        marker the session taint never recorded still escalates (detection
 //        must not depend on the caller's bookkeeping — Principle 4), and the

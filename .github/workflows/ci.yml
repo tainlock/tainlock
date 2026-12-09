@@ -1254,6 +1254,9 @@ jobs:
       # every cited code is real and exercised, and no summary promises what
       # its own detail denies. The script header says why the general form
       # was not attempted and what therefore stays a human obligation.
+      # Check 3 (P52-F10): no tracked, non-historical file may describe the
+      # 27 profile hooks with the noun the pre-P54 text used for them (see
+      # the script header).
       - name: Citation guard self-test (a flattened summary must fail)
         run: python3 Scripts/check-assurance-citations.py --self-test
 

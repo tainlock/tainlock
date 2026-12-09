@@ -8,9 +8,10 @@
 //  with exactly three values — allowed, required, disallowed (verified
 //  against the 27.0 swiftinterface; machine-checked by the
 //  `fm-tool-calling-mode-exactly-three-modes` claim) — and NOT a per-call
-//  decision hook: Apple's FoundationModels provides no pre-execution
-//  inspect/allow/deny point for individual tool calls. The per-call gate is
-//  and remains `GuardedTool`; this rule only answers the coarser question
+//  decision. The 27 SDKs' per-call point is `onToolCall`, a documented
+//  pre-execution veto with no verdict type, which Tainlock does not adapt
+//  (PLATFORM_ASSUMPTIONS.md §12 item 4). The per-call gate Tainlock
+//  implements is `GuardedTool`; this rule only answers the coarser question
 //  "should this request offer the model any tools at all?"
 //
 

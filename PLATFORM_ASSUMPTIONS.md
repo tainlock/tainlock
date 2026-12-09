@@ -28,8 +28,8 @@ Confidence levels:
 **Machine-checkable claims.** This file is the project's most perishable
 artifact, and both historical errors in it were staleness errors: a correct
 absence finding went version-stale in one SDK cycle (the "Dynamic Profile"
-entry below), and a per-tool-call decision hook was assumed that Apple never
-shipped. Entries whose claim has a swiftinterface form therefore carry a
+entry below), and a per-tool-call decision hook was assumed in a 26.x SDK that
+did not ship one. Entries whose claim has a swiftinterface form therefore carry a
 fenced ` ```sdk-check ` block — symbol patterns, module, expected
 presence/absence, and the **SDK version the claim was last verified under**
 (the field whose absence caused both errors). CI re-verifies every block
@@ -352,10 +352,10 @@ history; the machine claims below watch the 27.0 presence.
   keeps `since-sdk: 27.0` as its floor and records `verified-sdk: 27.2`.
 - **Where the code touches it:** `TainlockFM/ModelHandoffBoundary.swift`
   (built in **configuration-level mode**: it gates the HOST'S own transport
-  call — under 26.x because there was no interception point at all, and
-  still under 27, because the new `onPrompt`/`onToolCall` profile modifiers
-  are throwing **observers**, not verdict-returning decision hooks; see
-  entry 12) and `TainlockFM/SessionStaging.swift` (stage taint inheritance
+  call. Under 26.x that was because there was no interception point at all.
+  Under 27 the profile modifiers exist, and `onToolCall` is a documented
+  pre-execution veto (entry 12, item 4), but Tainlock does not install
+  itself in any of them: the host calls the gate) and `TainlockFM/SessionStaging.swift` (stage taint inheritance
   is an EXPLICIT call — `DynamicProfile.onActivate`/`onDeactivate` are the
   first real lifecycle events to hang it on, an adapter that can only be
   built and compile-verified against the 27 SDK).
@@ -488,20 +488,74 @@ swiftinterfaces; every claim below is machine-checked):**
    the honest limit that package-mediated deactivation runs through the
    framework's tool path and is invisible to the channel unless the host
    routes that tool call through Tainlock.
-4. There is **no per-call tool decision hook**: `onToolCall` exists but is a
-   throwing **observer** — `(Transcript.ToolCall) async throws -> Void`,
-   no verdict type, no allow/deny/confirm return. Whether a thrown error
-   cancels the observed call or the turn is UNDOCUMENTED (INFERRED: treat a
-   throw as best-effort disruption, never as a guarantee). The machine claim
-   checks absence of the enumerated verdict-hook spellings, not a universal
-   proof.
+4. **`onToolCall` is a pre-execution veto. There is still no per-call
+   verdict type.** (Rewritten 2026-12-09, P54. Until then this item said the
+   hook only watches the call and that a throw is best-effort disruption;
+   P52-F10 measured otherwise.) This item is MANUAL: what follows the shape
+   line has no interface form.
+   - **Shape (swiftinterface, 27.2):**
+     `onToolCall(perform: (Transcript.ToolCall) async throws -> Void)`. It
+     returns nothing: no verdict type, no confirm, no modify, no
+     allow-with-floor. `historyTransform(_: ([Transcript.Entry]) ->
+     [Transcript.Entry])` is a synchronous, **non-throwing transform**: it can
+     rewrite what the model sees, and it cannot refuse.
+   - **What Apple states (DOCUMENTED).** WWDC26 Session 347, "Secure your
+     app: mitigate risks to agentic features"
+     (<https://developer.apple.com/videos/play/wwdc2026/347/>, transcript
+     read 2026-12-09):
+     - "It is guaranteed to trigger when the LLM outputs a tool call, before
+       the executor runs the tool."
+     - "if this callback throws an error, then the tool is never executed."
+     - "This makes this the perfect place to enforce confirmations."
+     - On `historyTransform`: "The transformed entries are scoped to the
+       current inference iteration only. This means that these modifications
+       will not be visible to the next inference call."
+
+     The API reference's doc comment (27.2 symbol graph) says only that a
+     throw propagates from `respond`/`response`. It states no ordering. The
+     guarantee is in a session talk, not in the API reference.
+   - **What was observed (OBSERVED), macOS 27.2, on-device
+     `SystemLanguageModel.default`, one tool whose body increments a
+     counter:**
+     - P52, 2026-12-03 (macOS 27.2): with a throwing `onToolCall`, the body
+       ran **0** times in 10 of 10 runs (5 under `toolCallingMode(.allowed)`,
+       5 under `.required`). Without the throw, the hook ran immediately
+       before the body in 10 of 10.
+     - P54, 2026-12-09 (macOS 27.2.1, build 26B131): the same result. The
+       body ran 0 times in 5 of 5 throwing runs, and `respond` threw
+       `LanguageModelSession.ToolCallError` wrapping the thrown error. In 5 of
+       5 control runs the order was hook, then body.
+     - P54, `historyTransform` returning only the last entry: on turn 2 the
+       transform again received the full history (4 entries), and the
+       session transcript kept all 5 entries. The rewrite did not persist,
+       as Apple states.
+   - **Its shape as a control:** a binary veto that **ends the turn**. The
+     caller's `respond` throws; the model is not told "denied" and does not
+     continue. There is no verdict to return, so confirm, authenticate,
+     modify and allow-with-floor are not expressible through the hook itself.
+     Apple's example obtains a confirmation by awaiting UI inside the closure
+     and throwing on refusal.
+   - **Unknown:** iOS and visionOS (not probed); Private Cloud Compute and
+     third-party `LanguageModel`s (not probed); whether the ordering is a
+     contract, since the API reference does not state it; and any OS build
+     other than the two above.
+   - **What Tainlock does with it today: nothing.** Tainlock ships no
+     `onToolCall` or `historyTransform` adapter. The per-call seam Tainlock
+     implements is `GuardedTool`/`ToolCallGate`, which wraps the tool. Its
+     refusal also throws from the tool call and also ends the turn (the
+     SDK wraps it in `ToolCallError`); what it adds is the verdict, the
+     audit record, and the session taint.
+   - The machine claim `fm-no-per-call-tool-decision-hook` is unchanged: it
+     checks absence of the enumerated verdict-TYPE spellings, which still
+     holds on 27.2, and is not a universal proof.
 5. `GenerationOptions.ToolCallingMode` exists with **exactly three** coarse
    modes — `allowed`, `required`, `disallowed` — a per-REQUEST knob, not a
    per-call gate. The "exactly" is machine-checked by a negative-lookahead
    claim that fails if a fourth mode ever ships.
 
 - **Confidence:** DOCUMENTED (swiftinterface) for every presence/absence
-  above. First established under **beta 4**; every claim below re-verified
+  above. Item 4's behaviour is scoped separately, inside the item: what
+  Apple's session states, and what was observed on which build. First established under **beta 4**; every claim below re-verified
   against the **27.2 release** SDK (Xcode 27.2, build 27B52) on 2026-12-06
   and holds. 27.0 GA and 27.1 were not available to check. An absence claim
   remains an enumerated-spelling check, not a universal proof, on any SDK.
@@ -525,6 +579,29 @@ swiftinterfaces; every claim below is machine-checked):**
         `verified-sdk`, and build the 27-gated adapter glue against the
         released interface. Done against 27.2 (27B52), 2026-12-06: claims
         hold; the glue did NOT build until P52-F1 was fixed (P53 Item 1).
+  - [ ] On each OS release, and on each platform not yet probed (iOS,
+        visionOS) and each model class (PCC, a third-party `LanguageModel`),
+        repeat the item 4 probe. Last done: macOS 27.2.1 (26B131),
+        on-device model, 2026-12-09. Procedure:
+        1. A throwaway SwiftPM executable outside the repository, with
+           `SystemLanguageModel.default.availability == .available`.
+        2. One `Tool` named `record_note` whose body appends `"body"` to an
+           actor-held event log and returns a string.
+        3. A session built as
+           `LanguageModelSession(profile: LanguageModelSession.Profile { RecordNote() }.onToolCall { _ in log("hook"); if throwing { throw Sentinel() } })`.
+        4. Prompt "Please record the note: buy milk." Five runs with
+           `throwing = true`, five with `false`, a fresh session each run.
+           Record per run: the hook count, the body count, the event order,
+           and whether `respond` returned or threw (and what).
+        5. Expected if item 4 still holds: throwing runs show hook 1, body 0,
+           `respond` throws `ToolCallError`; control runs show `hook, body`.
+           Any body count above 0 in a throwing run falsifies the veto.
+        6. `historyTransform`: one session with a `historyTransform` that
+           records `entries.count` and returns `entries.suffix(1)`. Send two
+           prompts, then read `session.transcript.count`. Expected if the
+           rewrite is per-inference only: the turn-2 transform input is the
+           full history, and the transcript keeps every entry.
+        Record the platform, OS build, model, and counts in item 4.
 
 ```sdk-check
 claim: spotlight-search-tool-present-since-27
