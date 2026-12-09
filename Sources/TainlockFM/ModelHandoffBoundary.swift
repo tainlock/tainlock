@@ -435,6 +435,10 @@ public struct ModelHandoffGate: Sendable {
     ) async throws -> Output {
         // Version BEFORE data (the DecisionDependency seam): capture the
         // generation, then read the state it versions.
+        // Absorb queued synchronous findings first (see ToolCallGate.run):
+        // the transform that shaped this request ran a moment ago, and what
+        // it saw must be in the session before the generation is captured.
+        await session.absorbPendingFindings()
         let exposureGeneration = session.exposureGeneration.current
         let snapshot = await session.snapshot()
         let sessionLabel = await session.label

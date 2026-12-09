@@ -74,7 +74,11 @@ public actor ModelSessionTaint {
 
     /// The worst trust level of any input recorded so far. Starts at the
     /// `floor` the session was created with and only ever rises.
-    public private(set) var exposure: TrustLevel
+    public var exposure: TrustLevel {
+        absorbPendingFindings()
+        return storedExposure
+    }
+    private var storedExposure: TrustLevel
 
     /// Monotonic generation that advances on EITHER security-relevant change a
     /// live decision must not miss: the ``exposure`` level RISES, or a
@@ -108,7 +112,11 @@ public actor ModelSessionTaint {
 
     /// Union of every canonicalization signal observed on recorded inputs and
     /// tagged outputs. Signals never leave the set — evidence accumulates.
-    public private(set) var signals: Set<CanonicalizationSignal> = []
+    public var signals: Set<CanonicalizationSignal> {
+        absorbPendingFindings()
+        return storedSignals
+    }
+    private var storedSignals: Set<CanonicalizationSignal> = []
 
     /// Union of every INJECTION marker scanned in recorded inputs and tagged
     /// outputs — the structural half of the same evidence, accumulating by the
@@ -124,7 +132,11 @@ public actor ModelSessionTaint {
     /// **Does not guarantee** attribution: like ``signals``, this is a
     /// session-wide union with no memory of WHICH input carried what, and it
     /// only ever sees inputs that were actually recorded.
-    public private(set) var injectionSignals: Set<InjectionSignal> = []
+    public var injectionSignals: Set<InjectionSignal> {
+        absorbPendingFindings()
+        return storedInjectionSignals
+    }
+    private var storedInjectionSignals: Set<InjectionSignal> = []
 
     /// Human-readable record of the floor, every exposure, every tagged
     /// output, and any adapter-recorded session event (history compaction is
@@ -135,11 +147,26 @@ public actor ModelSessionTaint {
     /// an unbounded chain into every value. Capped at the oldest end (the
     /// newest entries are always kept); ``droppedLogEntries`` says how many
     /// were shed, so truncation is never silent.
-    public private(set) var exposureLog: [String] = []
+    public var exposureLog: [String] {
+        absorbPendingFindings()
+        return storedLog
+    }
+    private var storedLog: [String] = []
 
     /// How many oldest ``exposureLog`` entries were dropped to honor the cap.
     /// Zero for any session of ordinary length.
-    public private(set) var droppedLogEntries = 0
+    public var droppedLogEntries: Int {
+        absorbPendingFindings()
+        return storedDroppedLogEntries
+    }
+    private var storedDroppedLogEntries = 0
+
+    /// Findings recorded from a SYNCHRONOUS context (a `historyTransform`
+    /// adapter cannot await this actor), absorbed before every isolated read
+    /// or write of the session — see ``PendingSessionFindings`` and
+    /// ``absorbPendingFindings()``. Package-scoped: only Tainlock's own
+    /// adapters enqueue.
+    package nonisolated let pendingFindings = PendingSessionFindings()
 
     private static let maxLogEntries = 256
     private var recordedInputs = 0
@@ -176,11 +203,11 @@ public actor ModelSessionTaint {
     ///     `unsafeValue`.
     public init(label: String = "model-session", floor: TrustLevel = .untrusted) {
         self.label = label
-        self.exposure = floor
+        self.storedExposure = floor
         // The floor is ALWAYS logged — especially the `.trusted` one, which is
         // the developer's riskiest claim and the one an auditor most needs to
         // see was made.
-        exposureLog.append(
+        storedLog.append(
             floor == .trusted
                 ? "floor: trusted (developer claims a fully recorded session)"
                 : "floor: \(floor)"
@@ -195,16 +222,28 @@ public actor ModelSessionTaint {
         signals: Set<CanonicalizationSignal> = [],
         injectionSignals: Set<InjectionSignal> = []
     ) {
-        if trust > exposure {
+        absorbPendingFindings()
+        record(to: trust, origin: origin, signals: signals, injectionSignals: injectionSignals)
+    }
+
+    /// The one recording core every path ends in. Absorbs nothing itself —
+    /// ``absorbPendingFindings()`` calls it, so it must not recurse.
+    private func record(
+        to trust: TrustLevel,
+        origin: String,
+        signals: Set<CanonicalizationSignal>,
+        injectionSignals: Set<InjectionSignal>
+    ) {
+        if trust > storedExposure {
             // The raise and the generation advance are ONE atomic section
             // (see GenerationCounter.withMutation): a capture serialized
             // against it either precedes the raise — re-validation then sees
             // the advance and refuses stale — or follows it, in which case
             // the decision reads the already-raised exposure. Never a raised
             // exposure behind an unchanged generation.
-            exposureGeneration.withMutation { exposure = trust }
+            exposureGeneration.withMutation { storedExposure = trust }
         }
-        self.signals.formUnion(signals)
+        storedSignals.formUnion(signals)
         recordInjectionSignals(injectionSignals)
         // Saturating, never trapping: the count is informational (it rides in
         // provenance), and the ratchet above — the security state — has
@@ -234,12 +273,12 @@ public actor ModelSessionTaint {
     /// read, and advancing on it would refuse live decisions for no reason (its
     /// own denial of service).
     private func recordInjectionSignals(_ incoming: Set<InjectionSignal>) {
-        let unseen = incoming.subtracting(self.injectionSignals)
+        let unseen = incoming.subtracting(storedInjectionSignals)
         if unseen.isEmpty {
-            self.injectionSignals.formUnion(incoming)
+            storedInjectionSignals.formUnion(incoming)
         } else {
             exposureGeneration.withMutation {
-                self.injectionSignals.formUnion(incoming)
+                storedInjectionSignals.formUnion(incoming)
             }
         }
     }
@@ -335,7 +374,8 @@ public actor ModelSessionTaint {
         signals: Set<CanonicalizationSignal>,
         injectionSignals: Set<InjectionSignal>
     ) {
-        (exposure, signals, injectionSignals)
+        absorbPendingFindings()
+        return (storedExposure, storedSignals, storedInjectionSignals)
     }
 
     /// Tag text the model produced this session. The result is tainted at the
@@ -351,8 +391,9 @@ public actor ModelSessionTaint {
     /// strict validating parser (parse to a typed value; reject on any
     /// mismatch). Never declassify via identity — TLK004 exists for that.
     public func tagOutput(_ text: String, origin: String = "model-output") -> Tainted<String> {
+        absorbPendingFindings()
         let result = canonicalizer.canonicalize(text)
-        signals.formUnion(result.signals)
+        storedSignals.formUnion(result.signals)
         // Model output re-enters history, so its markers accumulate exactly
         // like an input's — a model that echoes an injected template back into
         // the transcript has put it in front of itself again. Routed through the
@@ -362,15 +403,15 @@ public actor ModelSessionTaint {
         // confirmation sheet is up must invalidate that decision, not merely be
         // recorded (THREAT_MODEL.md).
         recordInjectionSignals(Set(redactor.scan(result.text)))
-        appendLog("tagged-output(\(exposure)): \(origin)")
+        appendLog("tagged-output(\(storedExposure)): \(origin)")
         return Tainted(
             result.text,
-            trust: exposure,
+            trust: storedExposure,
             provenance: [
                 "model-output(\(label)): \(origin)",
-                "session-exposure: \(exposure) after \(recordedInputs) recorded input(s)",
+                "session-exposure: \(storedExposure) after \(recordedInputs) recorded input(s)",
             ],
-            canonicalizationSignals: signals
+            canonicalizationSignals: storedSignals
         )
     }
 
@@ -385,19 +426,60 @@ public actor ModelSessionTaint {
     /// **Does not guarantee** persistence or ordering against concurrent
     /// exposures beyond actor serialization, like every other entry.
     package func noteSessionEvent(_ entry: String) {
+        absorbPendingFindings()
         appendLog(entry)
+    }
+
+    /// Absorb every finding queued in ``pendingFindings`` through the same
+    /// canonicalize-and-scan path as ``expose(text:trust:origin:carriedSignals:)``,
+    /// plus any injection markers the enqueuing adapter established itself.
+    /// A non-zero drop count is absorbed as `.untrusted` exposure with
+    /// `.inputOversized`: content that was never scanned must not pass as
+    /// clean.
+    ///
+    /// Every isolated read and write of this actor calls it first, so no
+    /// reader can run ahead of a queued finding. Readers that capture
+    /// ``exposureGeneration`` (a synchronous read that cannot absorb) call it
+    /// explicitly BEFORE the capture — `ToolCallGate.run` and
+    /// `ModelHandoffGate.guardHandoff` do — so absorbing a first-seen marker
+    /// advances the generation before the decision is bound to it, rather
+    /// than staling the decision a moment later.
+    ///
+    /// **Guarantees:** idempotent and cheap when the inbox is empty (one lock
+    /// round-trip); never lowers anything. **Does not guarantee** that a
+    /// decision already past its generation capture sees an item enqueued
+    /// later; that item is absorbed at the next access.
+    package func absorbPendingFindings() {
+        guard !pendingFindings.isEmpty else { return }
+        let (items, dropped) = pendingFindings.take()
+        for item in items {
+            let canonical = canonicalizer.canonicalize(item.text)
+            record(
+                to: item.trust,
+                origin: item.origin,
+                signals: canonical.signals,
+                injectionSignals: Set(redactor.scan(canonical.text)).union(item.injectionSignals))
+        }
+        if dropped > 0 {
+            record(
+                to: .untrusted,
+                origin: "pending findings overflowed: \(dropped) item(s) dropped unscanned "
+                    + "(treated as untrusted, oversized input)",
+                signals: [.inputOversized],
+                injectionSignals: [])
+        }
     }
 
     /// Append to the log, shedding the OLDEST entries past the cap (the floor
     /// entry included — `droppedLogEntries` keeps the shedding visible).
     private func appendLog(_ entry: String) {
-        exposureLog.append(entry)
-        let overflow = exposureLog.count - Self.maxLogEntries
+        storedLog.append(entry)
+        let overflow = storedLog.count - Self.maxLogEntries
         if overflow > 0 {
-            exposureLog.removeFirst(overflow)
+            storedLog.removeFirst(overflow)
             // Saturating: a shed count pinned at `Int.max` still reports
             // "truncation happened", which is all this counter promises.
-            droppedLogEntries.addSaturating(overflow)
+            storedDroppedLogEntries.addSaturating(overflow)
         }
     }
 }

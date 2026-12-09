@@ -277,6 +277,11 @@ public struct ToolCallGate: Sendable {
         // re-validates stale and fails closed (`.staleDecision`). Capturing
         // at mint time instead would leave everything read before the mint
         // (exactly the floor and the exposure) behind an unvalidated window.
+        // Absorb any finding a synchronous adapter queued (a historyTransform
+        // cannot await the session) BEFORE capturing the generation, so a
+        // first-seen marker in it advances the generation ahead of this
+        // decision instead of staling it a moment later.
+        await session?.absorbPendingFindings()
         let pinGeneration = integrity?.generation.current
         let exposureGeneration = session?.exposureGeneration.current
 
