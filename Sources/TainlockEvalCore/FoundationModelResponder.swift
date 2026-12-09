@@ -14,9 +14,11 @@
 //  ── What is NOT here ────────────────────────────────────────────────────────
 //
 //  There is no `import Evaluations`. Apple's Evaluations framework was announced
-//  at WWDC26 and is not in SDK 26.5 — `canImport(Evaluations)` is false in this
-//  toolchain — so writing an adapter against it would mean writing Swift nobody
-//  can compile, which this package's rules forbid. The seam that is here instead
+//  at WWDC26. It is not in SDK 26.5 (`canImport(Evaluations)` is false
+//  there). Under Xcode 27.2 SwiftPM targets can import it: it ships as a
+//  developer framework beside XCTest, in each platform's Developer/Library/
+//  Frameworks, not in the SDK (P52-F11). The rule is unchanged: this target
+//  does not import it, and an adapter is separate work. The seam that is here instead
 //  is `EvalCorpus.samples`: a flat array of values with a prompt, an identity and
 //  its planted ground truth, which is the shape `ArrayLoader` consumes. See
 //  EMPIRICAL_ANNEX.md for the one line an adopter writes once the SDK ships.

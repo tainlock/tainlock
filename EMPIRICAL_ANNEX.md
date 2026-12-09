@@ -142,4 +142,4 @@ let samples = try EvalCorpus.samples(canaryToken: canary.token)
 // → feed `samples` to your loader; score with FollowOracle.score(sample:observation:)
 ```
 
-There is deliberately **no adapter to Apple's Evaluations framework in this build.** It was announced at WWDC26 (session 298) and is not in SDK 26.5 — `canImport(Evaluations)` is false in this toolchain — so an adapter written against it would be Swift that no CI job here can compile, and this project does not ship API it cannot build. The array above is the seam; wiring it to a loader is one line on a toolchain that has one.
+There is deliberately **no adapter to Apple's Evaluations framework in this build.** It was announced at WWDC26 (session 298). It is absent from SDK 26.5, where `canImport(Evaluations)` is false. Under Xcode 27.2 it is importable from SwiftPM targets, because it ships as a developer framework beside XCTest rather than in the SDK. An adapter would be new API that compiles on one toolchain only, and this build does not add it. The array above is the seam; wiring it to a loader is one line on a toolchain that has one.

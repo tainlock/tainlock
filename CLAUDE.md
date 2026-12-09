@@ -362,10 +362,13 @@ Sources/
                          evaluates a Policy, or reaches for a ModelJudge).
                          There is deliberately NO `import Evaluations`: Apple's
                          Evaluations framework was announced at WWDC26 session
-                         298 but is absent from SDK 26.5 (verified — canImport
-                         is false), so the seam is `EvalCorpus.samples`, a flat
-                         array of values shaped like what `ArrayLoader`
-                         consumes, compile-checked today.
+                         298. It is absent from SDK 26.5 (canImport is false
+                         there); under Xcode 27.2 SwiftPM targets CAN import it,
+                         as a developer framework beside XCTest rather than in
+                         the SDK (P52-F11). The rule stands on both: the seam is
+                         `EvalCorpus.samples`, a flat array of values shaped
+                         like what `ArrayLoader` consumes, compile-checked
+                         today; an adapter is separate work.
     EvalScenario.swift   the ONE composition rule for both arms (the measurement
                          is a DIFFERENCE, so building the two prompts in two
                          places is how the "only one thing differs" invariant

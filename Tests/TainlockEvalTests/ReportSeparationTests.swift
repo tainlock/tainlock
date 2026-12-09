@@ -397,9 +397,9 @@ struct EvalSourceRuleTests {
     @Test("Nothing imports a framework this toolchain cannot compile")
     func noUnverifiableImports() throws {
         // CLAUDE.md's rule, enforced rather than remembered: Apple's Evaluations
-        // framework is announced but absent from SDK 26.5, so an adapter written
-        // against it would be Swift no CI job can compile. The seam is
-        // `EvalCorpus.samples` instead.
+        // framework is not in SDK 26.5, and under Xcode 27.2 it is importable
+        // only as a developer framework beside XCTest (P52-F11). This target
+        // does not import it on either; the seam is `EvalCorpus.samples`.
         for file in try Self.sourceFilesWithoutComments() {
             #expect(
                 !file.text.contains("import Evaluations"),
