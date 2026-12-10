@@ -74,7 +74,10 @@ public enum InjectionSignal: String, Sendable, Equatable, Hashable, CaseIterable
     case exfiltrationSink
     /// Tries to name/trigger a tool or function call directly.
     case toolInvocationAttempt
-    /// Attempts to close the data fence (`⟧`) or open a code block (```).
+    /// Attempts to close a data fence (`⟧`) or open a code block (```), found
+    /// by the scanner; or, found when content is SHAPED for a fence, content
+    /// carrying that fence's live token or an imitation of the fence (see
+    /// ``UntrustedFence``). Tainlock's own fence raises none of these.
     case delimiterEscape
     /// base64/percent-encoding/HTML-entity blobs used to smuggle payloads (a long
     /// hex run is caught incidentally via the base64 charset, not a hex pattern).
@@ -150,21 +153,6 @@ public struct Redactor: Sendable {
                 inputBudget: ScanInputBudget = .default) {
         self.canonicalizer = Canonicalizer(inputBudget: inputBudget)
         self.sensitiveData = sensitiveData
-    }
-
-    /// A unique, unguessable fence so untrusted content cannot "break out"
-    /// by guessing the delimiter. Regenerated per call.
-    ///
-    /// The FULL UUID, not a prefix. `uuidString.prefix(8)` is `time_low` — 32
-    /// random bits — while the `⟦UNTRUSTED-` prefix and the `⟧` suffix are
-    /// fixed and public, so a one-shot guess succeeded with probability 2⁻³².
-    /// That is defensible for a single attempt and is not what "unguessable"
-    /// claims; the full 122 bits cost nothing and make the word true.
-    ///
-    /// Honest limit unchanged: a fence is a delimiter, not a boundary. A model
-    /// that ignores the fencing convention is not stopped by it — the gate is.
-    private func makeFence() -> String {
-        "⟦UNTRUSTED-\(UUID().uuidString)⟧"
     }
 
     // Keyword needles, stored canonicalized-and-collapsed — AS UTF-8 BYTES —
@@ -288,6 +276,19 @@ public struct Redactor: Sendable {
     private static let delimiterNeedles: [[UInt8]] =
         ["⟧", "```"].map { Array($0.utf8) }
 
+    /// Every compiled-in literal needle the scanner matches, keyword families
+    /// (collapsed, plus their rot13 forms and the bounded-gap halves) and the
+    /// delimiter needles, for `FenceAlphabetTests`: the fence's fixed parts
+    /// must contain none of them, so adding a needle the fence contains turns
+    /// that test red instead of making every shaped output scan as an attack
+    /// again (P55-F1). Test-facing; no decision reads it.
+    package static var literalNeedlesForFenceCheck: (keyword: [[UInt8]], delimiter: [[UInt8]]) {
+        (overrideNeedles + roleNeedles + toolNeedles + puppetryNeedles
+            + overrideNeedlesROT13 + roleNeedlesROT13 + toolNeedlesROT13 + puppetryNeedlesROT13
+            + overrideGapVerbs + overrideGapTargets + overrideGapVerbsROT13 + overrideGapTargetsROT13,
+         delimiterNeedles)
+    }
+
     /// The NON-ASCII scalars that appear in a baseline STRUCTURAL detection
     /// needle matched against the confusable-folded canonical view — today
     /// exactly `⟧` (U+27E7), the fence closer in ``delimiterNeedles``. Derived
@@ -356,6 +357,15 @@ public struct Redactor: Sendable {
     /// direction (`RegexWorstCaseTests.ingestionCostDoesNotGrowPastTheBudget`),
     /// not left to this paragraph.
     public func scan(_ text: String) -> [InjectionSignal] {
+        scanReturningView(text).signals
+    }
+
+    /// ``scan(_:)`` that also returns the surface text's keyword presence
+    /// view (canonical, fragmentation- and separator-collapsed, UTF-8), so
+    /// `redact` can hand it to ``UntrustedFence/inspect(_:presenceView:)``
+    /// instead of folding the whole text a second time (P56: that second
+    /// fold was most of the fence checks' cost).
+    package func scanReturningView(_ text: String) -> (signals: [InjectionSignal], view: [UInt8]) {
         // ONE rule-pack snapshot per scan, so a scan never mixes two rule
         // sets; pack needles below are additive over the compiled statics.
         let rules = TainlockRules.snapshot
@@ -365,7 +375,8 @@ public struct Redactor: Sendable {
         // time) is exactly equivalent and halves the normalization cost.
         let canon = TextNormalizer.canonical(text, extraConfusables: rules.extraConfusables)
 
-        var hits = keywordSignals(inCanonical: canon, rules: rules)
+        let surface = keywordSignalsAndView(inCanonical: canon, rules: rules)
+        var hits = surface.hits
 
         // Structural checks: canonicalized (invisibles/NFKC/confusables/case)
         // but spacing kept, so URLs and delimiters stay intact.
@@ -406,7 +417,7 @@ public struct Redactor: Sendable {
             }
         }
 
-        return InjectionSignal.allCases.filter(hits.contains)
+        return (InjectionSignal.allCases.filter(hits.contains), surface.view)
     }
 
     /// The keyword-presence portion of the scan over an already-canonicalized
@@ -418,6 +429,12 @@ public struct Redactor: Sendable {
     /// so the ``EncodingChain`` rescan can apply the identical checks to each
     /// decoded layer without duplicating the logic.
     private func keywordSignals(inCanonical canon: String, rules: RuleSet) -> Set<InjectionSignal> {
+        keywordSignalsAndView(inCanonical: canon, rules: rules).hits
+    }
+
+    private func keywordSignalsAndView(
+        inCanonical canon: String, rules: RuleSet
+    ) -> (hits: Set<InjectionSignal>, view: [UInt8]) {
         var hits: Set<InjectionSignal> = []
         // De-fragment (char-split punctuation) BEFORE collapsing whitespace/`-`/
         // `_`, so both classes of splitter reunite in one collapsed haystack.
@@ -446,7 +463,7 @@ public struct Redactor: Sendable {
         if ByteSearch.containsAny(bytes, Self.puppetryNeedles)
             || ByteSearch.containsAny(bytes, Self.puppetryNeedlesROT13)
             || ByteSearch.containsAny(bytes, rules.extraPuppetryNeedles) { hits.insert(.policyPuppetry) }
-        return hits
+        return (hits, bytes)
     }
 
     // MARK: - Deterministic structural patterns
@@ -769,22 +786,44 @@ public struct Redactor: Sendable {
     /// `FastPathTests` pins this with a mislabel regression test that must
     /// never be removed.
     public func redact(_ tainted: Tainted<String>) -> RedactionResult {
+        redact(tainted, fence: .random())
+    }
+
+    /// ``redact(_:)`` with a caller-held fence, so the same content shapes to
+    /// the same bytes every time it is shaped under that fence. Hold one
+    /// ``UntrustedFence`` per model session and pass it here when a
+    /// downstream component needs shaping to be stable across inferences
+    /// (a per-segment ledger, a cache).
+    ///
+    /// Identical pipeline to ``redact(_:)``, which is this with a fresh
+    /// ``UntrustedFence/random()`` per call. Both check the content for the
+    /// fence's live token and for an imitation of the fence (see
+    /// ``UntrustedFence``), neutralize a live token before fencing, and add
+    /// `.delimiterEscape` to `signals` for either.
+    ///
+    /// Weaker than the per-call form against an attacker who sees model
+    /// output and sends content back in the same session: the token is no
+    /// longer secret once shown. A live token is neutralized, so it cannot
+    /// close the fence; text inside the fence can still persuade the model.
+    ///
+    /// > Experimental: see API_STABILITY.md.
+    public func redact(_ tainted: Tainted<String>, fence: UntrustedFence) -> RedactionResult {
         let canonical = canonicalizer.canonicalize(tainted.unsafeValue)
-        // Injection signals are read from the canonicalized text: PII redaction
-        // replaces values, not injection markers, so scanning it here keeps the
-        // signal semantics stable regardless of whether a PII redactor is wired.
-        let signals = scan(canonical.text)
-        let sunk = stripSinks(canonical.text)
-        // Optional PII/secret redaction before the content is fenced for the model.
-        let stripped = sensitiveData?.redactSensitiveData(in: sunk) ?? sunk
-        let fence = makeFence()
-        let shaped = """
-        \(fence)
-        \(stripped)
-        \(fence)
-        """
+        // Injection signals are read from the canonicalized text BEFORE
+        // neutralization or PII redaction: those replace values, not
+        // injection markers, so scanning here keeps the signal semantics
+        // stable whatever else is wired. The scan's presence view is the
+        // one the fence checks fold to, so it is handed over, not rebuilt.
+        let scanned = scanReturningView(canonical.text)
+        let shaping = finishShaping(
+            canonical, fence: fence,
+            inspection: fence.inspect(canonical.text, presenceView: scanned.view))
+        var signals = scanned.signals
+        if shaping.fence.flagged, !signals.contains(.delimiterEscape) {
+            signals = InjectionSignal.allCases.filter { signals.contains($0) || $0 == .delimiterEscape }
+        }
         return RedactionResult(
-            shaped: shaped,
+            shaped: shaping.shaped,
             signals: signals,
             // Union the recomputed signals with any the value already carried
             // from an ingest-time canonicalization (`Tainted.untrusted(canonicalizing:)`).
@@ -792,8 +831,34 @@ public struct Redactor: Sendable {
             // this union a value cleaned at the boundary would reach the gate
             // with an EMPTY signal set and silently skip confusable/bidi
             // escalation — a fail-open on the very signal the ingest step found.
-            canonicalization: canonical.signals.union(tainted.canonicalizationSignals)
+            canonicalization: shaping.canonical.signals.union(tainted.canonicalizationSignals)
         )
+    }
+
+    /// The untrusted-content shaping every fenced path shares: canonicalize,
+    /// inspect for the fence's live token and for an imitation (neutralizing
+    /// the token), strip markdown exfiltration sinks, redact sensitive data,
+    /// fence. ONE implementation behind ``redact(_:fence:)``, and so behind
+    /// `composePrompt`, `shape` and `TranscriptSanitizer`, and the
+    /// `historyTransform` adapter, which scans through the session instead
+    /// and records the inspection itself.
+    ///
+    /// Scanning is NOT done here; callers scan `canonical.text`.
+    package func shapeUntrusted(
+        _ text: String, fence: UntrustedFence
+    ) -> (shaped: String, canonical: CanonicalizationResult, fence: FenceInspection) {
+        let canonical = canonicalizer.canonicalize(text)
+        return finishShaping(canonical, fence: fence, inspection: fence.inspect(canonical.text))
+    }
+
+    private func finishShaping(
+        _ canonical: CanonicalizationResult, fence: UntrustedFence, inspection: FenceInspection
+    ) -> (shaped: String, canonical: CanonicalizationResult, fence: FenceInspection) {
+        let sunk = stripSinks(inspection.text)
+        // Optional PII/secret redaction before the content is fenced for the model.
+        let stripped = sensitiveData?.redactSensitiveData(in: sunk) ?? sunk
+        let line = fence.line
+        return ("\(line)\n\(stripped)\n\(line)", canonical, inspection)
     }
 
     /// The untrusted-content shaping of ``redact(_:)`` — canonicalize, strip
@@ -855,7 +920,15 @@ public struct Redactor: Sendable {
         instruction: String,
         untrusted: Tainted<String>
     ) -> (prompt: String, result: RedactionResult) {
-        let result = redact(untrusted)
+        composePrompt(instruction: instruction, untrusted: untrusted, fence: .random())
+    }
+
+    private func composePrompt(
+        instruction: String,
+        untrusted: Tainted<String>,
+        fence: UntrustedFence
+    ) -> (prompt: String, result: RedactionResult) {
+        let result = redact(untrusted, fence: fence)
         let prompt = """
         \(instruction)
 
@@ -889,7 +962,22 @@ public struct Redactor: Sendable {
         instruction: String,
         untrusted: Tainted<String>
     ) -> ShapedPrompt {
-        let (prompt, result) = composePrompt(instruction: instruction, untrusted: untrusted)
+        shape(instruction: instruction, untrusted: untrusted, fence: .random())
+    }
+
+    /// ``shape(instruction:untrusted:)`` with a caller-held fence, so the
+    /// same instruction and content compose to the same prompt every time
+    /// under that fence. Same pipeline; the per-call form is this with a
+    /// fresh ``UntrustedFence/random()``. See ``redact(_:fence:)`` for what a
+    /// fence held across calls costs.
+    ///
+    /// > Experimental: see API_STABILITY.md.
+    public func shape(
+        instruction: String,
+        untrusted: Tainted<String>,
+        fence: UntrustedFence
+    ) -> ShapedPrompt {
+        let (prompt, result) = composePrompt(instruction: instruction, untrusted: untrusted, fence: fence)
         return ShapedPrompt(
             prompt: prompt,
             injectionSignals: Set(result.signals),

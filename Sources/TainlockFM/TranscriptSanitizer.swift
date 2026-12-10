@@ -141,8 +141,21 @@ public struct TranscriptSanitizer: Sendable {
     /// this sanitizer.
     package var configuredRedactor: Redactor { redactor }
 
-    /// Shape one segment according to its provenance.
+    /// Shape one segment according to its provenance. An `.untrusted`
+    /// segment is fenced with a fresh ``UntrustedFence`` per call.
     public func sanitize(_ segment: Tainted<String>) -> SanitizedSegment {
+        sanitize(segment, fence: .random())
+    }
+
+    /// ``sanitize(_:)`` with a caller-held fence for `.untrusted` segments,
+    /// so the same segment shapes to the same bytes under that fence (a
+    /// session that rebuilds its transcript each turn keeps one segment per
+    /// content in every downstream ledger). `.trusted` and `.userProvided`
+    /// segments are never fenced, so the fence does not change them. See
+    /// `Redactor.redact(_:fence:)` for what a fence held across calls costs.
+    ///
+    /// > Experimental: see API_STABILITY.md.
+    public func sanitize(_ segment: Tainted<String>, fence: UntrustedFence) -> SanitizedSegment {
         switch segment.trust {
         case .trusted:
             // The developer's own text is kept VERBATIM (shaping honors the
@@ -180,7 +193,7 @@ public struct TranscriptSanitizer: Sendable {
                 injectionSignals: redactor.scan(result.text)
             )
         case .untrusted:
-            let result = redactor.redact(segment)
+            let result = redactor.redact(segment, fence: fence)
             return SanitizedSegment(
                 text: result.shaped, trust: .untrusted,
                 canonicalization: result.canonicalization,
@@ -191,7 +204,13 @@ public struct TranscriptSanitizer: Sendable {
 
     /// Shape a whole history and aggregate the observed signals.
     public func sanitize(history: [Tainted<String>]) -> SanitizedHistory {
-        let segments = history.map(sanitize)
+        sanitize(history: history, fence: nil)
+    }
+
+    /// One fence for every segment when given, a fresh one per segment when
+    /// `nil` (the public default).
+    func sanitize(history: [Tainted<String>], fence: UntrustedFence?) -> SanitizedHistory {
+        let segments = history.map { sanitize($0, fence: fence ?? .random()) }
         let canonicalization = segments.reduce(into: Set<CanonicalizationSignal>()) {
             $0.formUnion($1.canonicalization)
         }
@@ -273,7 +292,29 @@ extension TranscriptSanitizer {
         instructions: String,
         history: [Tainted<String>]
     ) -> (transcript: Transcript, report: SanitizedHistory) {
-        let report = sanitize(history: history)
+        transcript(instructions: instructions, history: history, fenceOrFresh: nil)
+    }
+
+    /// ``transcript(instructions:history:)`` with one caller-held fence for
+    /// every `.untrusted` segment, so a session that rebuilds its transcript
+    /// from the same history gets the same bytes each time. See
+    /// ``sanitize(_:fence:)``.
+    ///
+    /// > Experimental: see API_STABILITY.md.
+    public func transcript(
+        instructions: String,
+        history: [Tainted<String>],
+        fence: UntrustedFence
+    ) -> (transcript: Transcript, report: SanitizedHistory) {
+        transcript(instructions: instructions, history: history, fenceOrFresh: fence)
+    }
+
+    private func transcript(
+        instructions: String,
+        history: [Tainted<String>],
+        fenceOrFresh: UntrustedFence?
+    ) -> (transcript: Transcript, report: SanitizedHistory) {
+        let report = sanitize(history: history, fence: fenceOrFresh)
 
         let fenced = report.segments.contains { $0.trust == .untrusted }
         let instructionText = fenced

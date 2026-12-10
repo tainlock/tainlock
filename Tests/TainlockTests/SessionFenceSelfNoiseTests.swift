@@ -40,11 +40,11 @@ struct SessionFenceSelfNoiseTests {
         #expect(redactor.scan(Self.fence).isEmpty, "the fence itself scans clean")
     }
 
-    @Test("S5b: the per-call Redactor fence DOES raise delimiterEscape (P55-F1, recorded, not fixed here)")
-    func redactorFenceSelfNoiseIsKnown() {
+    @Test("S5b: the per-call Redactor fence no longer raises delimiterEscape (P55-F1 fixed in P56)")
+    func redactorFenceSelfNoiseIsFixed() {
         let redactor = Redactor()
         let shaped = redactor.redact(Tainted("The weather is sunny.", trust: .untrusted, origin: "t")).shaped
-        #expect(redactor.scan(shaped).contains(.delimiterEscape))
+        #expect(redactor.scan(shaped).isEmpty)
     }
 
     @Test("S6: a live fence token in content is neutralized, in any case, and reported")

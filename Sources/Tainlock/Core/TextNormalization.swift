@@ -300,6 +300,14 @@ package enum TextNormalizer {
         isFragmentationScalar(scalar) || isSeparatorScalar(scalar)
     }
 
+    /// The fragmentation-splitter predicate ``collapseFragmentation(_:)``
+    /// uses, for `UntrustedFence.inspect`, which applies the same rule by
+    /// index so a match can be mapped back to the original characters. The
+    /// same function, not a copy, so the two cannot drift.
+    package static func isFragmentationSplitter(_ scalar: Unicode.Scalar) -> Bool {
+        isFragmentationScalar(scalar)
+    }
+
     /// Reunite a keyword fragmented one character at a time by punctuation, so
     /// `i.g.n.o.r.e` and `i/g/n/o/r/e` reassemble to `ignore` BEFORE a presence
     /// check runs. Building on ``canonical(_:)``: use this on the canonicalized

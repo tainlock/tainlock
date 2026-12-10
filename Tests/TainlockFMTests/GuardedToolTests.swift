@@ -308,8 +308,31 @@ struct GuardedToolTests {
         let promptText = prompt.segments.compactMap { segment -> String? in
             if case .text(let t) = segment { return t.content } else { return nil }
         }.joined()
-        #expect(promptText.contains("⟦UNTRUSTED-"))
+        #expect(promptText.contains("⟪UNTRUSTED-DATA-"))
         #expect(promptText.contains("<EMAIL>"))
+    }
+
+    @Test("A held fence rebuilds the same transcript text for the same history (P56)")
+    func transcriptWithHeldFenceIsStable() {
+        guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) else { return }
+        let fence = UntrustedFence.random()
+        let history: [Tainted<String>] = [
+            .untrusted("first mail", origin: "mail"), .untrusted("second mail", origin: "mail"),
+        ]
+        func promptText(_ t: Transcript) -> [String] {
+            Array(t).flatMap { entry -> [String] in
+                guard case .prompt(let p) = entry else { return [] }
+                return p.segments.compactMap { if case .text(let x) = $0 { x.content } else { nil } }
+            }
+        }
+        let sanitizer = TranscriptSanitizer()
+        let a = sanitizer.transcript(instructions: "Summarise.", history: history, fence: fence)
+        let b = sanitizer.transcript(instructions: "Summarise.", history: history, fence: fence)
+        #expect(promptText(a.transcript) == promptText(b.transcript))
+        #expect(promptText(a.transcript).allSatisfy { $0.hasPrefix(fence.line) })
+        #expect(a.report.injectionSignals.isEmpty, "the fence raises no signal of its own")
+        let c = sanitizer.transcript(instructions: "Summarise.", history: history)
+        #expect(promptText(c.transcript) != promptText(a.transcript))
     }
 }
 #endif

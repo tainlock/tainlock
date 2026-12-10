@@ -201,6 +201,17 @@ bump. They are **not** pinned by the stability test. Where an experimental
 surface is a public type, its docstring carries an `> Experimental:` admonition
 (e.g. `OTelGenAIExporter`, `EvidenceReplay`). Depend on them with that in mind.
 
+- **`UntrustedFence` and the `fence:` overloads** (P56) — the type, with only
+  `random()` public, and `Redactor.redact(_:fence:)`,
+  `Redactor.shape(instruction:untrusted:fence:)`,
+  `TranscriptSanitizer.sanitize(_:fence:)` and
+  `TranscriptSanitizer.transcript(instructions:history:fence:)`. They exist so
+  a caller can hold one fence per model session. The fence BYTES are not a
+  wire format and may change in any release; the token and the fence line are
+  deliberately not public, because no caller needs them to hold a fence. The
+  per-call entry points they sit beside (`redact(_:)`, `shape(instruction:untrusted:)`,
+  `composePrompt`, `sanitize(_:)`, `transcript(instructions:history:)`) are
+  unchanged and stay as classified elsewhere in this document.
 - **`Tainlock.Consent`** — the risk-proportional consent layer (`ConsentTier`,
   `ConsentGrantScope`, `ConsentGrant`, `ConsentGrantRegistry`, `ConsentCheck`,
   `ConsentConfiguration`, `ConsentFloodThresholds`, `ConsentGrantSheet`,

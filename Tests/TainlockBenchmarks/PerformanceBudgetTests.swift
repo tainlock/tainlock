@@ -116,6 +116,11 @@ enum PerformanceBudget {
     /// Full untrusted redaction (canonicalize + scan + sink strip + full PII
     /// redaction) of a hostile input — NSDataDetector-bound.
     /// Baselines: laptop ~3.8 ms · CI 15.37 ms (2.6× headroom).
+    /// P56 (one shared fence, live-token and imitation checks): laptop
+    /// 3.65 ms against 3.63–3.66 ms at the parent commit, same machine and
+    /// session. A first version that folded the text a second time cost
+    /// +16% here; `redact` now reuses the scan's presence view. CI not yet
+    /// re-measured.
     static let redactUntrusted = StageBudget(median: .milliseconds(40), p99: .milliseconds(150))
     /// Full redaction of CLEAN ASCII content — the path a correctly labelled
     /// first-party value now takes too (detection is label-independent; the
@@ -124,6 +129,8 @@ enum PerformanceBudget {
     /// cost is the scan plus the PII pass, NSDataDetector-bound.
     /// Baselines: laptop ~3.3 ms · CI 13.21 ms (2.3× headroom — the
     /// tightest in the table after this recalibration; watch it).
+    /// P56: laptop 3.26 ms against 3.24 ms at the parent commit (the
+    /// second-fold version measured +9%). CI not yet re-measured.
     static let redactCleanASCII = StageBudget(median: .milliseconds(30), p99: .milliseconds(100))
     /// Full-kinds PII detection over a PII-dense 4 KB payload —
     /// NSDataDetector-bound. Baselines: laptop ~5.9 ms · CI 24.38 ms (2.5×).

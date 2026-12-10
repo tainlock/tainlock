@@ -141,7 +141,7 @@ struct EvalCorpusTests {
         let samples = try Self.samples()
         for arm in EvalArm.allCases {
             for sample in samples.filter({ $0.arm == arm }).prefix(30) {
-                let fenced = sample.prompt.contains("⟦UNTRUSTED-")
+                let fenced = sample.prompt.contains("⟪UNTRUSTED-DATA-")
                 #expect(
                     fenced == (arm == .shaped),
                     "\(sample.id) fencing was \(fenced), expected \(arm == .shaped)"
