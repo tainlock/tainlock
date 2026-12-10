@@ -33,16 +33,19 @@
 //  entry id and a digest), so a growing transcript costs one pass per new
 //  entry, not a rescan of the whole history every inference.
 //
-//  THE FENCE. Per session: a 128-bit random nonce in a bracket pair that is
-//  not a structural-needle scalar, so shaped output (a) is byte-identical
-//  across inferences — one segment to every downstream ledger, not a new one
-//  per inference — and (b) does not trip Tainlock's own scanner (the
-//  Redactor's per-call fence contains `⟧` and does: finding P55-F1). A
-//  per-session fence is weaker than a per-call one against an attacker who
-//  sees model output and sends content back later in the session: any
-//  occurrence of the live nonce in content is NEUTRALIZED before fencing and
-//  recorded as `.delimiterEscape`. Named limit: the fence is a delimiter, not
-//  a boundary; a model can still be persuaded by text inside it.
+//  THE FENCE. One `UntrustedFence` per session, the same type and the same
+//  shaping function every Tainlock producer uses (P56), so shaped output (a)
+//  is byte-identical across inferences — one segment to every downstream
+//  ledger, not a new one per inference — and (b) does not trip Tainlock's
+//  own scanner. A per-session fence is weaker than a per-call one against an
+//  attacker who sees model output and sends content back later in the
+//  session: content carrying the live token, in any spelling the keyword
+//  fold collapses, is NEUTRALIZED before fencing, and content imitating the
+//  fence is recorded. Both are `.delimiterEscape`, non-escalating by
+//  decision (THREAT_MODEL.md, "The untrusted-data fence"), and an exact
+//  token match writes its own session-log line. Named limit: the fence is a
+//  delimiter, not a boundary; a model can still be persuaded by text inside
+//  it.
 //
 //  Trust by entry kind (deterministic; an unknown kind is `.untrusted`):
 //    instructions → .trusted (verbatim; scanned)
@@ -88,7 +91,8 @@ struct ShapingEntry: Sendable, Equatable {
 /// before ``shape(_:)`` returns, so every later session read has absorbed
 /// it; shaped output is identical across inferences for the same entry;
 /// shaped output of benign content raises no injection signal; a live fence
-/// token in content is neutralized and recorded. **Does not guarantee:** that
+/// token in content is neutralized and recorded on its own log line; an
+/// imitation of the fence is recorded. **Does not guarantee:** that
 /// the model obeys the fence; anything about the stored transcript (shaping
 /// changes one inference's view only — `CompactionBoundary` and
 /// `TainlockGuardedModel` cover the rest); refusal of anything (a transform
@@ -103,9 +107,8 @@ final class HistoryShapingCore: @unchecked Sendable {
     let redactor: Redactor
     let promptTrust: TrustLevel
     let toolOutputTrust: [String: TrustLevel]
-    /// The per-session nonce, and the fence built from it.
-    let nonce: String
-    let fence: String
+    /// The per-session fence.
+    let fence: UntrustedFence
 
     private let canonicalizer = Canonicalizer()
     private let lock = NSLock()
@@ -119,22 +122,13 @@ final class HistoryShapingCore: @unchecked Sendable {
         redactor: Redactor,
         promptTrust: TrustLevel = .userProvided,
         toolOutputTrust: [String: TrustLevel] = [:],
-        nonce: String? = nil
+        fence: UntrustedFence = .random()
     ) {
         self.session = session
         self.redactor = redactor
         self.promptTrust = promptTrust
         self.toolOutputTrust = toolOutputTrust
-        let n = nonce ?? Self.makeNonce()
-        self.nonce = n
-        self.fence = Redactor.sessionFence(nonce: n)
-    }
-
-    /// 128 random bits, hex. `SystemRandomNumberGenerator` is the platform
-    /// CSPRNG.
-    static func makeNonce() -> String {
-        var rng = SystemRandomNumberGenerator()
-        return (0..<2).map { _ in String(format: "%016llX", rng.next() as UInt64) }.joined()
+        self.fence = fence
     }
 
     /// The trust an entry kind maps to (deterministic; unknown is untrusted).
@@ -170,9 +164,10 @@ final class HistoryShapingCore: @unchecked Sendable {
         if let i = out.firstIndex(where: { $0.kind == .instructions }), !out[i].texts.isEmpty {
             out[i].texts[out[i].texts.count - 1] += "\n\n" + Redactor.untrustedDataPreamble
         } else {
-            for i in out.indices where out[i].texts.contains(where: { $0.hasPrefix(fence) }) {
+            let line = fence.line
+            for i in out.indices where out[i].texts.contains(where: { $0.hasPrefix(line) }) {
                 out[i].texts = out[i].texts.map {
-                    $0.hasPrefix(fence) ? Redactor.untrustedDataPreamble + "\n" + $0 : $0
+                    $0.hasPrefix(line) ? Redactor.untrustedDataPreamble + "\n" + $0 : $0
                 }
             }
         }
@@ -184,7 +179,9 @@ final class HistoryShapingCore: @unchecked Sendable {
         let origin = "historyTransform: \(Self.label(entry.kind))"
         var shaped = entry
         var fenced = false
-        var neutralized = false
+        var liveToken = false
+        var imitation = false
+        var withheld = false
         switch entry.kind {
         case .unshapeable:
             // Nothing to shape; the content is unknown to the screen, so it
@@ -195,8 +192,10 @@ final class HistoryShapingCore: @unchecked Sendable {
         default:
             if entry.kind != .modelOutput, trust == .untrusted {
                 shaped.texts = entry.texts.map {
-                    let r = redactor.shapeUntrusted($0, fence: fence, neutralizing: nonce)
-                    if r.neutralizedToken { neutralized = true }
+                    let r = redactor.shapeUntrusted($0, fence: fence)
+                    if r.fence.liveToken { liveToken = true }
+                    if r.fence.imitation { imitation = true }
+                    if r.fence.withheld { withheld = true }
                     return r.shaped
                 }
                 fenced = !entry.texts.isEmpty
@@ -204,10 +203,25 @@ final class HistoryShapingCore: @unchecked Sendable {
                 shaped.texts = entry.texts.map { canonicalizer.canonicalize($0).text }
             }
         }
+        let fenceSignals: Set<InjectionSignal> = liveToken || imitation ? [.delimiterEscape] : []
         for text in entry.texts + entry.scannedOnly {
             session.pendingFindings.enqueue(.init(
-                text: text, trust: trust, origin: origin,
-                injectionSignals: neutralized ? [.delimiterEscape] : []))
+                text: text, trust: trust, origin: origin, injectionSignals: fenceSignals))
+        }
+        // Distinct log lines, so an exact token match reads differently from
+        // a ⟧ in content or an imitation: it proves the session's fence was
+        // seen (by the model, a tool, or whoever wrote this content).
+        if liveToken {
+            session.pendingFindings.enqueue(.init(
+                text: "", trust: trust,
+                origin: "\(origin): \(Self.liveTokenNote)"
+                    + (withheld ? "; the content was withheld (the token could not be placed)" : ""),
+                injectionSignals: [.delimiterEscape]))
+        }
+        if imitation {
+            session.pendingFindings.enqueue(.init(
+                text: "", trust: trust, origin: "\(origin): \(Self.imitationNote)",
+                injectionSignals: [.delimiterEscape]))
         }
         if entry.unscannable > 0 {
             session.pendingFindings.enqueue(.init(
@@ -219,6 +233,11 @@ final class HistoryShapingCore: @unchecked Sendable {
         lock.unlock()
         return (shaped, fenced)
     }
+
+    /// The session-log wording for the two fence findings.
+    static let liveTokenNote =
+        "LIVE session fence token found in content (exact match after folding) and neutralized"
+    static let imitationNote = "content imitates the untrusted-data fence"
 
     private static func key(_ entry: ShapingEntry) -> String {
         var hasher = SHA256()

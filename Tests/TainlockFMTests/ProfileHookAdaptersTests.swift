@@ -117,7 +117,7 @@ struct ProfileHookAdaptersTests {
         guard case .toolOutput(let out) = shaped[2], case .text(let text) = out.segments.first else {
             Issue.record("tool output lost its text segment"); return
         }
-        #expect(text.content.hasPrefix(hooks.history.fence), "untrusted tool output is fenced")
+        #expect(text.content.hasPrefix(hooks.history.fence.line), "untrusted tool output is fenced")
         #expect(shaped[1] == entries[1], "a userProvided prompt with nothing to canonicalize is unchanged")
         #expect(shaped[3] == entries[3], "model output is verbatim")
         guard case .instructions(let ins) = shaped[0], case .text(let first) = ins.segments.first else {
