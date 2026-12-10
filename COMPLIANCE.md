@@ -237,9 +237,9 @@ It governs only profiles the host composes with the modifier (ASSUMPTIONS
 B23).
 
 **C30 `historyTransform` shaping adapter** — EXPERIMENTAL. Its measured cost
-comes first: on Apple's on-device model 88% of shaped answers echoed the
-preamble, shaping suppressed legitimate tool use on benign mail (7 of 9 raw,
-1 of 9 shaped), and untrusted tool output is PII-redacted in the model's view,
+comes first: on Apple's on-device model most shaped answers echo the
+preamble and shaping suppresses legitimate tool use on benign mail (figures in
+EMPIRICAL_ANNEX.md, attributed to OS build, fence format and commit), and untrusted tool output is PII-redacted in the model's view,
 so a contacts tool needs a declared output trust. It cannot refuse, it changes
 one inference's view only, and it does not make the model obey the fence. The
 fence is per session and therefore weaker than a per-call one against an

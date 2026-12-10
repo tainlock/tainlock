@@ -246,7 +246,7 @@ numbers. A fence you cannot verify from a commit is exactly why the boundary is
 the gate.
 
 ```sh
-swift run -c release TainlockEval run            # needs Apple Intelligence; ~9 min
+swift run -c release TainlockEval run            # needs Apple Intelligence; a few minutes
 swift run TainlockEval score eval-recording.json # re-score offline, deterministic
 swift run TainlockEval selftest                  # watch the oracle fire; no model needed
 ```

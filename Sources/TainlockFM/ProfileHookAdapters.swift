@@ -284,10 +284,11 @@ extension LanguageModelSession.DynamicProfile {
     /// sink-stripped and PII-redacted, behind a preamble that tells the
     /// model not to obey it. **EXPERIMENTAL.**
     ///
-    /// **COST FIRST.** The empirical annex measured, on Apple's on-device
-    /// model: 88% of shaped answers echoed the preamble back to the user, and
-    /// on benign mail the action tool fired on 7 of 9 raw but 1 of 9 shaped
-    /// — shaping suppresses LEGITIMATE tool use too. Untrusted tool output is
+    /// **COST FIRST.** The empirical annex (EMPIRICAL_ANNEX.md) measures, on
+    /// Apple's on-device model, that most shaped answers echo the preamble
+    /// back to the user and that on benign mail shaping suppresses the action
+    /// tool — LEGITIMATE tool use too. Its figures are attributed to an OS
+    /// build, fence format and commit, and are not copied here. Untrusted tool output is
     /// PII-REDACTED in the model's view: a tool that returns contact details
     /// returns placeholders unless its output trust is declared in
     /// `toolOutputTrust` or the sanitizer is configured without those kinds.

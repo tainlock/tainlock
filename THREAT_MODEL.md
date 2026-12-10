@@ -438,10 +438,11 @@ on each inference: untrusted tool output and textual data entries (and, with
 `promptTrust: .untrusted`, prompts) are canonicalized, sink-stripped,
 PII-redacted and fenced, behind the shared preamble.
 
-**Its cost comes first.** The empirical annex measured, on Apple's on-device
-model, that 88% of shaped answers echoed the preamble back to the user, and
-that on benign mail the action tool fired on 7 of 9 raw but 1 of 9 shaped:
-shaping suppresses legitimate tool use, not only attacks. Untrusted tool
+**Its cost comes first.** The empirical annex measures, on Apple's on-device
+model, that most shaped answers echo the preamble back to the user, and that
+on benign mail shaping suppresses the action tool: it suppresses legitimate
+tool use, not only attacks. The figures are in EMPIRICAL_ANNEX.md alone,
+attributed to the OS build, fence format and commit they were measured at. Untrusted tool
 output is PII-REDACTED in the model's view, so a tool whose job is to return
 contact details returns placeholders unless its output trust is declared or
 the sanitizer is configured without those kinds. Shaping is defence in depth;

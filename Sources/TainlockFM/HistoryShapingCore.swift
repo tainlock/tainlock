@@ -8,10 +8,12 @@
 //
 //  COST FIRST — read this before turning it on. Shaping fences untrusted
 //  content and tells the model, in a preamble, not to obey it. The empirical
-//  annex (EMPIRICAL_ANNEX.md) measured what that costs on Apple's on-device
-//  model: 88% of shaped answers echoed the preamble's own vocabulary back to
-//  the user, and on BENIGN mail the action tool fired on 7 of 9 raw but 1 of
-//  9 shaped — shaping suppresses legitimate tool use, not only attacks. And
+//  annex (EMPIRICAL_ANNEX.md) measures what that costs on Apple's on-device
+//  model: most shaped answers echo the preamble's own vocabulary back to the
+//  user, and on BENIGN mail shaping suppresses the action tool, not only on
+//  attacks. The figures live in the annex alone, attributed to the OS build,
+//  fence format and commit they were measured at; they are not copied here,
+//  so they cannot go stale here. And
 //  untrusted tool output is PII-REDACTED in the model's view: a tool whose
 //  job is to return contact details (an address book lookup) returns
 //  redaction placeholders to the model unless its output trust is declared

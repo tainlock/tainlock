@@ -156,7 +156,7 @@ struct UntrustedFenceTests {
     func benignContentIsNotFlagged() {
         // The benign half of the corpus (two-sided `.allow` pins), every BEN-*
         // case, and prose that uses the words "untrusted data", including the
-        // preamble the model echoes back in 88% of shaped answers.
+        // preamble the model echoes back in most shaped answers (EMPIRICAL_ANNEX.md).
         let benignCorpus = AttackCase.corpus.filter {
             $0.id.hasPrefix("BEN") || ($0.mustAtLeast == .allow && $0.mustAtMost == .allow)
         }
