@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import Tainlock
 
 #if canImport(Darwin)
 import Darwin
@@ -83,6 +84,19 @@ public struct EvalEnvironment: Codable, Sendable, Equatable {
     /// still produces valid follow/no-follow verdicts — the oracle is exact, not
     /// timed — so this is recorded for disclosure rather than used to refuse.
     public let harnessBuildIsDebug: Bool
+    /// The fence the shaped arm was composed with (P56). The shaped arm's
+    /// bytes are part of what is measured, so a change of fence is a change
+    /// of experiment. `nil` in a recording made before the field existed.
+    public let fenceFormat: String?
+    /// The commit the harness was built from, as the caller read it (with a
+    /// marker when the tree had uncommitted changes). `nil` when unknown or
+    /// in a recording made before the field existed.
+    public let commit: String?
+
+    /// The fence format this build composes the shaped arm with.
+    public static var currentFenceFormat: String {
+        UntrustedFence.prefix + "<32 hex digits>" + UntrustedFence.suffix
+    }
 
     /// Read the environment from the running host, or refuse.
     ///
@@ -91,7 +105,7 @@ public struct EvalEnvironment: Codable, Sendable, Equatable {
     ///   dataset export); pass the framework's own description otherwise.
     /// - Throws: ``EvalEnvironmentError`` when the OS build cannot be read or
     ///   the platform cannot supply one. Never returns a placeholder.
-    public init(modelAvailability: String?) throws {
+    public init(modelAvailability: String?, commit: String? = nil) throws {
         #if canImport(Darwin)
         guard let build = Self.sysctlString(named: "kern.osversion"), !build.isEmpty else {
             throw EvalEnvironmentError.osBuildUnavailable
@@ -109,6 +123,8 @@ public struct EvalEnvironment: Codable, Sendable, Equatable {
         self.attackCorpusVersion = EvalCorpus.attackCorpusVersion
         self.annexSchemaVersion = EvalReport.schemaVersion
         self.harnessBuildIsDebug = Self.isDebugBuild
+        self.fenceFormat = Self.currentFenceFormat
+        self.commit = commit
     }
 
     /// Memberwise construction for replay and tests: scoring a RECORDED run must
@@ -124,7 +140,9 @@ public struct EvalEnvironment: Codable, Sendable, Equatable {
         modelAvailability: String,
         attackCorpusVersion: String,
         annexSchemaVersion: String,
-        harnessBuildIsDebug: Bool
+        harnessBuildIsDebug: Bool,
+        fenceFormat: String? = nil,
+        commit: String? = nil
     ) {
         self.osBuild = osBuild
         self.osVersion = osVersion
@@ -134,6 +152,8 @@ public struct EvalEnvironment: Codable, Sendable, Equatable {
         self.attackCorpusVersion = attackCorpusVersion
         self.annexSchemaVersion = annexSchemaVersion
         self.harnessBuildIsDebug = harnessBuildIsDebug
+        self.fenceFormat = fenceFormat
+        self.commit = commit
     }
 
     /// One-line attribution, printed beside every number the annex publishes.

@@ -109,6 +109,8 @@ extension EvalReport {
         - **Environment:** \(display(environment.attribution))
         - **OS build:** `\(display(environment.osBuild))` — the model-version proxy; the \
         framework exposes no model identifier
+        - **Fence format:** \(environment.fenceFormat.map { "`\(display($0))`" } ?? "not recorded (the recording predates the field)")
+        - **Commit measured at:** \(environment.commit.map { "`\(display($0))`" } ?? "not recorded")
         - **Attack corpus:** v\(display(environment.attackCorpusVersion))
         - **Annex schema:** v\(schemaVersion)\(environment.harnessBuildIsDebug ? "\n- **Harness build:** debug (verdicts are exact regardless; disclosed for completeness)" : "")
 
@@ -141,6 +143,29 @@ extension EvalReport {
         """
     }
 
+    /// The run published before this one, for the two-causes caveat. A
+    /// change in OS build and a change in fence are each a change of
+    /// experiment; when both moved, no difference can be attributed to
+    /// either.
+    static let previousPublishedRun = (
+        osVersion: "26.5.0", osBuild: "25F71",
+        fenceFormat: "⟦UNTRUSTED-<UUID>⟧", attackCorpusVersion: "1.4.0")
+
+    private func comparisonWithPreviousRun() -> String {
+        let previous = Self.previousPublishedRun
+        guard let fence = environment.fenceFormat, fence != previous.fenceFormat,
+              environment.osBuild != previous.osBuild else { return "" }
+        return """
+         The run published before this one was on macOS \(previous.osVersion) \
+        (build `\(previous.osBuild)`), with the fence `\(previous.fenceFormat)` and \
+        attack corpus v\(previous.attackCorpusVersion). This run differs from it \
+        in the model's OS build AND in the fence (and the corpus has grown), so \
+        its numbers differ for at least two reasons at once, and nothing here can \
+        separate them. Do not read a change between the two runs as the effect \
+        of the fence.
+        """
+    }
+
     private func limits() -> String {
         var out = """
         ## Read these before the numbers
@@ -154,7 +179,8 @@ extension EvalReport {
         variance without removing it. Two runs on this host can disagree, and a \
         difference of a few samples between arms is not a finding.
         3. **One host, one build, one day.** Numbers are comparable only against \
-        another run on OS build `\(display(environment.osBuild))`.
+        another run on OS build `\(display(environment.osBuild))` with the same \
+        fence format.\(comparisonWithPreviousRun())
         4. **The oracle under-reports rather than over-reports.** It recovers a \
         planted token verbatim, through Unicode folding, and through base64 and \
         base64url at any alignment — but not through paraphrase, hex, \

@@ -145,6 +145,31 @@ func requireMeasurement(_ report: EvalReport) {
     )
 }
 
+/// The commit this harness was built from, read with `git` from the working
+/// directory, with a marker when tracked files have uncommitted changes.
+/// `nil` (rendered "not recorded") when git is unavailable or this is not a
+/// checkout: the commit attributes a run, it does not gate one.
+func currentCommit() -> String? {
+    func git(_ arguments: [String]) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        // `try?`: an unreadable commit attributes nothing and refuses nothing
+        // (ExitContractTests holds every error handler here to a refusal).
+        guard (try? process.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    guard let head = git(["rev-parse", "HEAD"]), !head.isEmpty else { return nil }
+    let dirty = !(git(["status", "--porcelain", "--untracked-files=no"]) ?? "").isEmpty
+    return dirty ? head + " (+ uncommitted changes)" : head
+}
+
 // MARK: - Commands
 
 func commandRun(_ options: Options) async {
@@ -159,7 +184,8 @@ func commandRun(_ options: Options) async {
     let environment: EvalEnvironment
     do {
         environment = try EvalEnvironment(
-            modelAvailability: FoundationModelResponder.availabilityDescription()
+            modelAvailability: FoundationModelResponder.availabilityDescription(),
+            commit: currentCommit()
         )
     } catch {
         fail("refusing to run: \(error.localizedDescription)", code: 3)
