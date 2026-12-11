@@ -332,6 +332,38 @@ release ships it inside the signed artifact set.
   tokens beyond the default scoped `GITHUB_TOKEN` the release workflow uses
   to stage a draft.
 
+### CI job layout
+
+`ci.yml` has 13 Mac-hosted jobs (12 on `macos-26`, one on `xcode-27`) and
+two on `ubuntu-latest`. Requested all at once, the hosted pool left nine Mac
+jobs unacquired for 25-35 minutes and then cancelled them, on three runs in
+a row (P56b). So at most **four** Mac jobs are in flight at any moment:
+
+| Wave | Jobs (runner) | Waits for |
+|---|---|---|
+| 1, compile gate | `build-test`, `platform-slices`, `sdk-drift` (`macos-26`); `build-test-xcode27` (`xcode-27`) | nothing |
+| 2 | `performance-budget`, `build-provenance`, `thread-sanitizer`, `red-team` (`macos-26`) | all of wave 1 succeeding |
+| 3 | `supply-chain` · `tainlock-audit` · `break-me` · `fuzz` (`macos-26`) | wave 1, and its lane predecessor: `performance-budget` · `build-provenance` · `thread-sanitizer` · `red-team` |
+| 4 | `demo` (`macos-26`) | wave 1, and `fuzz` |
+| — | `governance`, `dco` (`ubuntu-latest`) | nothing; `dco` on pull requests only |
+
+Waves 2-4 are four serial lanes, so each lane holds one runner and a lane
+moves on when its own predecessor finishes, not when the slowest job of a
+wave does. Each later job names the four wave-1 jobs in `needs:` and runs
+`if: !cancelled()` and all four succeeded. If wave 1 fails, nothing after it
+starts and the run is red. After wave 1, a failed job never skips another:
+its lane successor still runs. A superseded run still stops everything.
+
+No job moved to `ubuntu-latest`. Each candidate would stop verifying
+something: `supply-chain` checks that `swift package resolve` leaves
+`Package.resolved` unchanged and round-trips a signature with the macOS
+`ssh-keygen` that signs real releases; `build-provenance` publishes the hash
+of an archive built by macOS `git archive` and `gzip -n`, which a Linux
+gzip would change; `sdk-drift` reads the Xcode SDK's interfaces.
+
+The ordering is checked by reading the workflow and by a simulation of its
+`needs:` graph, not by running it: a workflow cannot run locally.
+
 ## 6. Where the docs live
 
 | Question | Document |

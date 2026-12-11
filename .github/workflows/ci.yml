@@ -22,6 +22,36 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# ---------------------------------------------------------------------------
+# WAVES (P56b). This workflow has 13 macOS jobs (the xcode-27 image is a Mac
+# too). Requested all at once, the hosted pool left nine of them unacquired
+# for 25-35 minutes and then cancelled them, on three runs in a row. So at
+# most FOUR Mac jobs are in flight at any moment:
+#
+#   wave 1, the compile gate: build-test, platform-slices,
+#           build-test-xcode27, sdk-drift. Nothing else Mac-hosted starts
+#           until all four succeed: a tree that does not compile must not
+#           spend nine more Mac runners, and the run is red because a wave-1
+#           job is.
+#   then four serial lanes, so one runner per lane:
+#           performance-budget -> supply-chain
+#           build-provenance   -> tainlock-audit
+#           thread-sanitizer   -> break-me
+#           red-team           -> fuzz -> demo
+#
+# Each later job lists the four wave-1 jobs in `needs:` directly (the `needs`
+# context holds only DIRECT dependencies) and runs on the condition below:
+# `!cancelled()` replaces the implicit `success()`, so a failed lane
+# predecessor does NOT skip its successor, while a superseded run
+# (cancel-in-progress) still stops. The predecessor edge is ordering only;
+# no later job reads another's output. A wave-1 job that did not succeed
+# skips everything after it.
+#
+# `governance` and `dco` run on ubuntu and gate nothing, so they start at
+# once. No job moved off macOS: every candidate (supply-chain, build-
+# provenance, sdk-drift) runs Swift, the Xcode SDK, or the macOS OpenSSH and
+# gzip whose output it verifies (SUPPLY_CHAIN.md, "CI job layout").
+# ---------------------------------------------------------------------------
 jobs:
   build-test:
     name: Build & test (macOS, Swift 6.2)
@@ -165,6 +195,13 @@ jobs:
 
   performance-budget:
     name: Performance budget (release benchmarks)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -228,6 +265,13 @@ jobs:
 
   red-team:
     name: Red-team regression (adversarial corpus + metamorphic)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -384,6 +428,13 @@ jobs:
 
   break-me:
     name: Break-me harness (public attack surface, end to end)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, thread-sanitizer]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -481,6 +532,13 @@ jobs:
 
   demo:
     name: Demo (the README's headline command, end to end)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, fuzz]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -734,6 +792,13 @@ jobs:
 
   fuzz:
     name: Fuzz (parsers + canonicalizer, release)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, red-team]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -792,6 +857,13 @@ jobs:
 
   thread-sanitizer:
     name: Tests under Thread Sanitizer
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -824,6 +896,13 @@ jobs:
 
   tainlock-audit:
     name: tainlock-audit (build-time misuse audit, dogfooded)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, build-provenance]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -905,6 +984,13 @@ jobs:
 
   supply-chain:
     name: Supply chain (dependency guard + SBOM + signing round-trip)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, performance-budget]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1047,6 +1133,13 @@ jobs:
 
   build-provenance:
     name: Build provenance (clean-checkout release build + artifact hash)
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift]
+    if: >-
+      ${{ !cancelled()
+          && needs.build-test.result == 'success'
+          && needs.platform-slices.result == 'success'
+          && needs.build-test-xcode27.result == 'success'
+          && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
