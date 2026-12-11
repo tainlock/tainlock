@@ -891,6 +891,14 @@ overall, with the gate/policy/taint hot path — `Tainlock.swift`, `Policy.swift
 at 98–100%). Toolchain and platform requirements are under
 [Requirements](#requirements) at the top.
 
+## How this was built
+
+Tainlock is designed and directed by one maintainer and written with an AI
+coding assistant, which also ran the project's review passes
+([AUDIT_HISTORY.md](AUDIT_HISTORY.md)); none of that is an independent
+audit. Nothing here asks to be trusted on its author's word: every claim is
+pinned by a test, a guard or a reproducible command.
+
 ## License
 
 Apache-2.0 — chosen for its express patent grant (the rationale is written
