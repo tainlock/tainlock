@@ -634,7 +634,7 @@ every sdk-check claim below is machine-checked):**
         2. One `Tool` named `record_note` whose body appends `"body"` to an
            actor-held event log and returns a string.
         3. A session built as
-           `LanguageModelSession(profile: LanguageModelSession.Profile { RecordNote() }.onToolCall { _ in log("hook"); if throwing { throw Sentinel() } })`.
+           `LanguageModelSession(profile: LanguageModelSession.Profile { RecordNote() }.onToolCall { _ in log("hook"); if throwing { throw ProbeError() } })`.
         4. Prompt "Please record the note: buy milk." Five runs with
            `throwing = true`, five with `false`, a fresh session each run.
            Record per run: the hook count, the body count, the event order,
