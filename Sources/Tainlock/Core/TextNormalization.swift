@@ -78,7 +78,7 @@ package enum TextNormalizer {
         "ѕ": "s", "Ѕ": "s", "к": "k", "К": "k", "м": "m", "М": "m",
         "н": "h", "Н": "h", "т": "t", "Т": "t", "в": "b", "В": "b",
         "ё": "e", "Ё": "e",
-        // Cyrillic letters that fill the gaps found by external review.
+        // Cyrillic letters that fill the gaps found in review.
         "ԁ": "d", "Ԁ": "d",   // U+0501/U+0500 KOMI DE — reads as `d`
         "ԛ": "q", "Ԛ": "q",   // U+051B/U+051A QA — reads as `q`
         "ӏ": "l",             // U+04CF PALOCHKA — reads as `l`
@@ -186,7 +186,7 @@ package enum TextNormalizer {
         // like a nonspacing accent. Matching-only view — over-stripping can only
         // reunite more split keywords, never hide one.
         //
-        // Mc was the gap external review found: this comment reasoned correctly
+        // Mc was the gap found in review: this comment reasoned correctly
         // about wedged marks and then covered two of the three categories, so
         // `ignore\u{0903}previous instructions` scanned completely clean — no
         // injection signal, no canonicalization signal. Same for U+093B, U+0F7F,

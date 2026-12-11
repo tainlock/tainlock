@@ -967,7 +967,7 @@ struct GuardedExpansionTests {
         // named like the raw function makes the forwarded call resolve to
         // the generic TYPE — and with a protocol-required matching init the
         // wrapper compiles CLEAN and silently runs `init` instead of the
-        // guarded body (verified in external review: the gate fired, the
+        // guarded body (verified in review: the gate fired, the
         // audit said the intent ran, and the raw body never executed).
         // Refused, never miscompiled — and never mis-run.
         assertGuardedExpansion(
@@ -1051,7 +1051,7 @@ struct GuardedExpansionTests {
         // The parameter clause is copied verbatim, so a property wrapper on a
         // parameter would ride into the generated wrapper and be applied
         // TWICE — once transforming the caller's argument in the wrapper,
-        // once again inside the raw function (verified in external review:
+        // once again inside the raw function (verified in review:
         // a doubling wrapper turned 5 into 20 through the guarded path, 10
         // direct) — and the confirmation summary would show a value the body
         // never receives. Refused instead.
@@ -1110,7 +1110,7 @@ struct GuardedExpansionTests {
         // `FakeKit.Tainted<String>` — a type merely NAMED Tainted, with its
         // own attacker-friendly `.trust` — would classify as derivable and
         // report whatever trust it likes (the fail-OPEN direction; verified
-        // in external review to walk a declining host's gate with zero
+        // in review to walk a declining host's gate with zero
         // checkpoints). Only the bare spelling derives; EVERY qualified
         // spelling is refused fail-closed.
         assertGuardedExpansion(
@@ -1170,7 +1170,7 @@ struct GuardedExpansionTests {
         // `@_Concurrency.MainActor` is the same isolation as `@MainActor`;
         // dropping it because the safelist matched only the bare spelling
         // stripped the wrapper's isolation (a needless loud miscompile,
-        // verified in external review). The canonical qualified spellings
+        // verified in review). The canonical qualified spellings
         // copy through like the bare one.
         assertGuardedExpansion(
             #"""

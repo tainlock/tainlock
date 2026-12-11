@@ -821,7 +821,7 @@ def self_test():
         must_match="reaches macro target")
 
     # -- rule 8: the pinned export surface ----------------------------------
-    # The exact bypass external review demonstrated: one product line wraps
+    # The exact bypass a later review pass demonstrated: one product line wraps
     # the tooling libraries and ships swift-syntax to every consumer, while
     # rules 1-7 (which never read the products list) all stay green.
     expect("library product exports the swift-syntax tooling libraries", True,
@@ -923,7 +923,7 @@ def self_test():
     expect_manifest("a plain literal manifest is accepted", static_manifest,
                     want_rejected=False)
 
-    # The exact bypass external review demonstrated: dependency list, URL, and
+    # The exact bypass a later review pass demonstrated: dependency list, URL, and
     # Package.resolved all untouched; only the EVALUATION differs.
     expect_manifest(
         "manifest branching on the environment",
@@ -969,7 +969,7 @@ def self_test():
 # Everything above reads `swift package dump-package`, which is honest JSON —
 # but it is ONE EVALUATION of a Swift program that SwiftPM compiles and runs.
 # A manifest may read the environment or branch on the host, and nothing in the
-# JSON records that it did. External review demonstrated the bypass:
+# JSON records that it did. A later review pass demonstrated the bypass:
 #
 #     let underGuard = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
 #     .target(name: "Tainlock",

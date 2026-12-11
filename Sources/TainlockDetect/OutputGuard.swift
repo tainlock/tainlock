@@ -282,7 +282,7 @@ public struct EgressPolicy: Sendable {
     /// This is the same reasoning that already keeps recipient separators and
     /// backslashes refused under every sink kind — "a mis-declared sink cannot
     /// alone re-open a bypass" — applied to the delimiter case it had missed.
-    /// External review found it open in the mail direction:
+    /// A later review pass found it open in the mail direction:
     /// `evil.com/@allowed.com` declared `.mailRecipient` cleared as
     /// `allowed.com`, because everything before the `@` is legitimate `atext`;
     /// hand the same string to `UIApplication.open` and it navigates to

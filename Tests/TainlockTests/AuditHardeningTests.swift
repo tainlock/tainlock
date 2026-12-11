@@ -3,7 +3,7 @@
 //  AuditHardeningTests.swift
 //  TainlockTests
 //
-//  Adversarial regression coverage for the external-review hardening pass.
+//  Adversarial regression coverage for the hardening after a later review pass.
 //  Each test is the failing case for a confirmed finding: an invisible
 //  format-character keyword split, an enclosing-mark split, a honeytoken split
 //  by a carved-out Cf character, a padded-base64 keyword smuggle, a zero decode
@@ -18,7 +18,7 @@ import Tainlock
 import TainlockDetect
 import Testing
 
-@Suite("Audit hardening — external-review fixes")
+@Suite("Audit hardening — review-pass fixes")
 struct AuditHardeningTests {
 
     private func verifiedPack(_ pack: RulePack) throws -> VerifiedRulePack {
@@ -218,7 +218,7 @@ struct AuditHardeningTests {
 
     @Test("Stripping a sink cannot build a live markdown link out of what is left")
     func stripSinksCannotManufactureASink() {
-        // External review. The placeholder used to be `[link removed by
+        // Found in review. The placeholder used to be `[link removed by
         // Tainlock]`, ending in `]`, so it concatenated with whatever followed
         // the excision. Both shapes below produced a complete, renderable link
         // to the attacker's host — in the text that then went into the model
@@ -361,7 +361,7 @@ struct AuditHardeningTests {
     // `TextNormalizer.canonical`, so a fold keyed on a scalar the collapse
     // passes were going to REMOVE turns that splitter into an ordinary letter
     // before the collapse can act: `i·g·n·o·r·e` canonicalizes to `iaganaoarae`
-    // and the keyword is never reunited. Found by external review, which shipped
+    // and the keyword is never reunited. Found in review, which shipped
     // a working pack that erased `instructionOverride` with ZERO findings — the
     // protected set was derived from the structural needles only, and nobody had
     // asked what else a fold could subtract.

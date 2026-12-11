@@ -109,7 +109,7 @@ struct SensitiveDataDetectorTests {
         #expect(detector.detect(text).contains { $0.kind == .highEntropySecret })
     }
 
-    // MARK: - Entropy padding (external review: the average was the bypass)
+    // MARK: - Entropy padding (found in review: the average was the bypass)
 
     /// A 32-character base64-alphabet secret that comfortably clears the
     /// default 4.0 bits/char threshold on its own (measured: 5.00).

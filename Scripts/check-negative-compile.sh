@@ -214,7 +214,7 @@ for fixture in "${fixtures[@]}"; do
     # match lets an annotation satisfy ITSELF. Matching on bare 'error:' was
     # the first version of this bug (caught by --self-test during
     # development); an annotation whose asserted substring itself contains
-    # 'error:' reopened it through the echo (caught by external review —
+    # 'error:' reopened it through the echo (found in review —
     # self-test leg (c) pins it). Location-less diagnostics ('error: no such
     # module …' from a broken include path) are deliberately excluded: that
     # is the environmental case the positive control owns, so no fixture may

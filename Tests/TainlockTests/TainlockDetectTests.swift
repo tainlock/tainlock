@@ -194,7 +194,7 @@ struct OutputGuardTests {
         // Under a declared URL sink the URL reading is authoritative — that is
         // the point — but an unlisted host is unlisted under every reader.
         #expect(!g.isEgressAllowed(destination: "evil.example/x", sink: .url, payload: "data"))
-        // CHANGED by external review, and the change is a tightening. This
+        // CHANGED in review, and the change is a tightening. This
         // expectation used to read `#expect(g.isEgressAllowed(...))`: under a
         // declared `.url` sink the URL reading resolved `api.myapp.com/@…` to
         // the allowlisted host and cleared it. But a mailer handed the identical

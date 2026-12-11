@@ -319,7 +319,7 @@ public final class AgentBoundary: @unchecked Sendable {
             // honoring the posture's documented opt-out — the same rule, for
             // the same reasons, as ToolCallGate.
             //
-            // Two corrections here, both from external review:
+            // Two corrections here, both found in review:
             //
             //  • Only the HIGH-RISK canonicalization signals join. The union
             //    used to be unconditional while the docstring on

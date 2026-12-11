@@ -814,7 +814,7 @@ actually occurs). An adopter writing their own durable store must implement it;
 the protocol docs say so at the requirement.
 
 **Source** — `Sources/Tainlock/Core/AuditLog.swift` (`DurableAuditing`);
-`COMPLIANCE.md` C8. Raised in the external review of the durability knob: a new
+`COMPLIANCE.md` C8. Raised in a later review pass over the durability knob: a new
 trusted declaration had shipped without a row here.
 
 #### B7 — `AnomalyDetector` is wired to the live decision stream

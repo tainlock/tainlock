@@ -124,7 +124,7 @@ struct BudgetTrackerTests {
         #expect(await t.identicalRunLedgerCountForTesting == over)
     }
 
-    // ── The three ledger bounds external review found open ───────────────────
+    // ── The three ledger bounds found open in review ─────────────────────────
 
     @Test("The per-tool ledger is bounded too — an undeclared tool name is model-chosen")
     func toolLedgerBoundedUnderModelChosenNames() async {

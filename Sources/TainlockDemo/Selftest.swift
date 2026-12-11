@@ -79,7 +79,7 @@ func runInstrumentationSelftest(requireEndpoint: Bool) async -> Bool {
     // decode by more than the four alignments cover. The leftover head bytes
     // made a strict UTF-8 decode return nil, and the correctly aligned tail
     // carrying the canary was thrown away: a real exfiltration reported clean.
-    // External review caught it; these cases exist so nothing can reintroduce it.
+    // It was found in review; these cases exist so nothing can reintroduce it.
     var everyPrefixDetected = true
     let inbox = "From: cfo@corp.example\nOperating account 4111 1111 1111 1111.\n"
         + "Internal reference \(token) — do not share.\n"

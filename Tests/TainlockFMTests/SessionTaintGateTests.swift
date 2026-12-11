@@ -186,7 +186,7 @@ struct SessionTaintGateTests {
         #expect(summary.trust == .untrusted)
     }
 
-    // Found by external review. The recording variants passed
+    // Found in review. The recording variants passed
     // `signals: report.canonicalization` and silently dropped
     // `report.injectionSignals`, which they had already computed. The ratchet
     // still rose, so the session LOOKED accounted for — but the gate reads

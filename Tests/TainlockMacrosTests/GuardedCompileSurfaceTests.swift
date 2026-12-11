@@ -112,7 +112,7 @@ private struct EffectShapes {
 
     // A `rethrows` original: the wrapper erases to plain `async throws` (the
     // gate can add its own errors, so the narrower promise cannot survive)
-    // and forwards with `try` — probed clean in external review, pinned here.
+    // and forwards with `try` — probed clean in review, pinned here.
     @Guarded(capabilities: [.mutatesLocalState], inputs: [.trusted])
     private func _apply(op: () throws -> Int) rethrows -> Int {
         try op()

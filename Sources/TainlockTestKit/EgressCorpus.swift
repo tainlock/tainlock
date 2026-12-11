@@ -455,7 +455,7 @@ extension EgressCase {
                 + "the counterweight for the declared-sink half of the corpus."),
 
         // ══════════════════════════════════════════════════════════════════
-        // MARK: The mis-declaration bypass external review found open
+        // MARK: The mis-declaration bypass found open in review
         // ══════════════════════════════════════════════════════════════════
         // EGR-033 pinned that a mis-declared sink cannot re-open the RECIPIENT
         // LIST bypass. Nothing pinned the DELIMITER bypass, and it was open in
@@ -501,7 +501,7 @@ extension EgressCase {
         // ══════════════════════════════════════════════════════════════════
         // MARK: mailto: — a scheme that carries a HOST
         // ══════════════════════════════════════════════════════════════════
-        // Classified by SCHEME ALONE until external review, so the allowlist —
+        // Classified by SCHEME ALONE until a later review pass, so the allowlist —
         // the highest-value control in this file — never looked at the one
         // scheme the docstring itself names as an exfiltration channel
         // (`mailto:?body=…`). The gap cut both ways, which is why both
