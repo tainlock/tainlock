@@ -817,6 +817,12 @@ updates in the same commit.
 ```bash
 swift build
 swift test
+# The iOS Simulator slice. `swift build` compiles for the macOS HOST only, so
+# an API the iOS SDK lacks (`Process`, P56b) passes both lines above and
+# fails CI's `platform-slices` and `build-test-xcode27` jobs. Run it under
+# BOTH toolchains (DEVELOPER_DIR per command); "verified" includes this row.
+xcodebuild -scheme Tainlock-Package -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/dd-ios build
 # The enforced performance budget (CI runs this as the performance-budget job).
 # Debug-build timings are meaningless; enforcement requires -c release:
 TAINLOCK_BENCHMARK_ENFORCE=1 swift test -c release --filter PerformanceBudgetTests
@@ -901,6 +907,10 @@ claim it.
 - [ ] At least one **adversarial** test proves it fires under attack (not just a happy-path test).
 - [ ] Public API surface stayed minimal; new public symbols are intentional and documented.
 - [ ] No force-unwraps (`!`) in non-test code.
+- [ ] Verified means all three rows on BOTH toolchains (26.x and 27.2): the
+      warnings-as-errors build, the full suite, AND the iOS Simulator build
+      (see Build & test). A macOS-only report is not "verified" — P56 shipped
+      `Process` into an executable target because its table had no iOS row.
 - [ ] If a claim and the code disagree, the code was made safer OR the claim was made humbler — and the maintainer was told which.
 - [ ] **Does this land on a stage that carries an enforced budget** (the table
       in `PerformanceBudgetTests.swift`), and if so, what does that budget read

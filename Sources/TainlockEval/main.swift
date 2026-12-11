@@ -149,7 +149,17 @@ func requireMeasurement(_ report: EvalReport) {
 /// directory, with a marker when tracked files have uncommitted changes.
 /// `nil` (rendered "not recorded") when git is unavailable or this is not a
 /// checkout: the commit attributes a run, it does not gate one.
+///
+/// Off macOS it is always `nil`: `Process` does not exist in the iOS,
+/// watchOS or visionOS SDKs, and a device has no checkout to read. The gate
+/// names the platforms WITHOUT `Process`, rather than `os(macOS)`, so the
+/// `nil` arm is a site `Scripts/check-conditional-coverage.py` can see and
+/// hold to the iOS-slice lane; an `#else` under `os(macOS)` is one it cannot
+/// (P56b: the iOS slice of both lanes failed on exactly this function).
 func currentCommit() -> String? {
+    #if os(iOS) || os(watchOS) || os(tvOS) || os(visionOS)
+    return nil
+    #else
     func git(_ arguments: [String]) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
@@ -168,6 +178,7 @@ func currentCommit() -> String? {
     guard let head = git(["rev-parse", "HEAD"]), !head.isEmpty else { return nil }
     let dirty = !(git(["status", "--porcelain", "--untracked-files=no"]) ?? "").isEmpty
     return dirty ? head + " (+ uncommitted changes)" : head
+    #endif
 }
 
 // MARK: - Commands

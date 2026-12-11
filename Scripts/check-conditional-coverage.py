@@ -201,6 +201,15 @@ COVERAGE = {
         "os(watchOS)": "platform-slices",
         "os(visionOS)": "platform-slices",
     },
+    # P56b: `currentCommit()` shells out to git through `Process`, which the
+    # iOS/watchOS/visionOS SDKs do not have; the off-macOS arm is `nil`. Same
+    # one-body disjunction as the TainlockDetect entries, so the iOS slice
+    # compiles the whole of it (and the 27.2 lane builds the same slice).
+    "Sources/TainlockEval/main.swift": {
+        "os(iOS)": "platform-slices",
+        "os(watchOS)": "platform-slices",
+        "os(visionOS)": "platform-slices",
+    },
     "Sources/TainlockEvalCore/EvalEnvironment.swift": {
         "os(iOS)": "platform-slices",
         "os(visionOS)": "documented:display-string-only",
