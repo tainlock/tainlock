@@ -99,7 +99,7 @@ struct HostContractTests {
         for construct in ["precondition", "fatalError", "try!", "force-unwrap"] {
             #expect(contract.contains(construct), "the contract does not name \(construct)")
         }
-        // CLAUDE.md's rule, restated where an implementer will read it.
+        // ARCHITECTURE.md's rule, restated where an implementer will read it.
         #expect(contract.contains("denial of service"))
         #expect(contract.contains("Never block"))
     }

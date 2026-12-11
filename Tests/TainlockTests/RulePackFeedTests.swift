@@ -966,7 +966,7 @@ struct FeedTraceabilityTests {
         let knownIDs = Set(AttackCase.corpus.map(\.id))
             .union(EgressCase.corpus.map(\.id))
         // The IDs a real feed entry would cite — including the exhaustion case
-        // CLAUDE.md names as the padding-attack pin.
+        // ARCHITECTURE.md names as the padding-attack pin.
         let cited = ["EXH-006"]
         for id in cited {
             #expect(knownIDs.contains(id), "cited corpus case \(id) does not exist")

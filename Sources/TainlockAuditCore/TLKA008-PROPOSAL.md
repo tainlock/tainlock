@@ -11,7 +11,7 @@ belongs in its own change.
 synchronous members are called from the caller's isolation, `guardAction` is
 `nonisolated(nonsending)`, and until now the protocol stated no contract at
 all. An adopter writing a UI app reasonably assumes the main actor and reaches
-for `MainActor.assumeIsolated` — which traps. CLAUDE.md is explicit that a
+for `MainActor.assumeIsolated` — which traps. ARCHITECTURE.md is explicit that a
 trap in the gate is an attacker-aimable denial of service, and this is
 developer-supplied code invoked synchronously mid-decision. The contract is
 now documented on the protocol (`Tainlock.swift`); this proposal is the

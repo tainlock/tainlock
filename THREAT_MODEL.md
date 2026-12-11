@@ -1441,7 +1441,7 @@ claims is worth as little as a policy that silently changes its meaning.
 
 - The **revision** number at the top of this file increments whenever a control's
   guarantees, limits, or bypasses change — the same commit that changes the
-  control. `COMPLIANCE.md` moves with it (CLAUDE.md states this as a hard rule).
+  control. `COMPLIANCE.md` moves with it (CONTRIBUTING.md states this as a same-commit rule).
 - The revision is **independent** of `TainlockVersion.library` and of the policy
   format version: a library release may ship with no threat-model change, and a
   threat-model revision may clarify limits without any code change. The header

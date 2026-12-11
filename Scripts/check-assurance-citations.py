@@ -416,6 +416,14 @@ def self_test():
                "The iOS 27.0 beta interface DOES ship them, as DynamicProfile modifiers\n"
                "    that are throwing\n    OBSERVERS, not verdict-returning decision hooks "
                "(`historyTransform`/`onToolCall`).") != [])
+    # P57: that wording's text moved from CLAUDE.md to ARCHITECTURE.md. The
+    # scan covers every tracked text file by suffix, so the new file needs no
+    # list entry; this case watches that rather than assuming it.
+    expect("the same wording in ARCHITECTURE.md fails",
+           hook_observer_sentences("ARCHITECTURE.md",
+               "The iOS 27.0 beta interface DOES ship them, as DynamicProfile modifiers\n"
+               "    that are throwing\n    OBSERVERS, not verdict-returning decision hooks "
+               "(`historyTransform`/`onToolCall`).") != [])
     expect("a table cell is one sentence",
            hook_observer_sentences("COMPLIANCE.md",
                "| C25 | x | Configuration-level (`onToolCall` is a throwing observer). |") != [])

@@ -10,7 +10,7 @@ what each control does; this says what has to hold for that to matter.
 
 > **Ledger version 1.2 · corresponds to THREAT_MODEL.md rev 18.**
 > When a control's assumptions change, this file changes in the same commit as
-> THREAT_MODEL.md and COMPLIANCE.md. That rule is in [CLAUDE.md](CLAUDE.md).
+> THREAT_MODEL.md and COMPLIANCE.md. That rule is in [CONTRIBUTING.md](CONTRIBUTING.md#same-commit-rules).
 
 ## How to read an entry
 
@@ -62,7 +62,7 @@ break-me harness pins a **fully turned** model (`CompromisedModel`) and asserts
 the gate still holds.
 
 **Source** — `THREAT_MODEL.md`: "Core assumption: the model may already be
-compromised."; `CLAUDE.md` principle 1.
+compromised."; `ARCHITECTURE.md` principle 1.
 
 ---
 
@@ -192,7 +192,7 @@ lint. Both are **best-effort**, and the lint's own docs say so: it sees only the
 annotated declaration's syntax, so the same `URLSession` call one helper away is
 invisible, and **its silence means nothing**.
 
-**Source** — `CLAUDE.md` principle 4: "Wrong declarations make the gate
+**Source** — `ARCHITECTURE.md` principle 4: "Wrong declarations make the gate
 confidently blind."; `TainlockMacrosPlugin/SideEffectScanner.swift`.
 
 **Try it** — `swift run TainlockBreakMe scenario BM-012`.
@@ -284,7 +284,7 @@ model-chosen content into actions**.
 automatically, so an adopter using the adapter gets it for free; the trifecta
 deny holds on trust alone regardless.
 
-**Source** — `THREAT_MODEL.md` rev 10; `CLAUDE.md`, the `ToolCallGate` note.
+**Source** — `THREAT_MODEL.md` rev 10; `ARCHITECTURE.md`, the `ToolCallGate` entry.
 
 #### A7 — `DecisionBinding` binds every parameter the body reads
 
@@ -1147,7 +1147,7 @@ still visible to an operator after the fact — detection, not escalation.
 
 **If false** — the gate dies mid-decision, and "the gate" here means the whole
 process: the decision, its audit append, and every concurrent decision behind
-it. CLAUDE.md states the rule this violates directly — *a trap in the gate is
+it. ARCHITECTURE.md states the rule this violates directly — *a trap in the gate is
 an attacker-aimable DoS* — and this is developer-supplied code invoked
 SYNCHRONOUSLY from inside a security decision. A blocking implementation is
 the quieter version: no crash, but a stalled cooperative-pool thread and a
@@ -1360,7 +1360,7 @@ an auditor will probe the seam. They do not disagree; the split is this:
 **Compensating control** — `Assurance` targets mistakes, and its own
 documentation says it is not exhaustive.
 
-**Source** — `CLAUDE.md` principle 4; `THREAT_MODEL.md` scope; `SECURITY.md`.
+**Source** — `ARCHITECTURE.md` principle 4; `THREAT_MODEL.md` scope; `SECURITY.md`.
 
 #### C4 — An attacker with container / filesystem write access is largely out of scope
 

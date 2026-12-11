@@ -396,7 +396,7 @@ struct EvalSourceRuleTests {
 
     @Test("Nothing imports a framework this toolchain cannot compile")
     func noUnverifiableImports() throws {
-        // CLAUDE.md's rule, enforced rather than remembered: Apple's Evaluations
+        // ARCHITECTURE.md's rule, enforced rather than remembered: Apple's Evaluations
         // framework is not in SDK 26.5, and under Xcode 27.2 it is importable
         // only as a developer framework beside XCTest (P52-F11). This target
         // does not import it on either; the seam is `EvalCorpus.samples`.

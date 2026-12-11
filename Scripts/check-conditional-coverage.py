@@ -435,7 +435,7 @@ def run_check(root: Path):
         print("conditional-compilation coverage guard FAILED:\n")
         for failure in failures:
             print(f"  - {failure}")
-        print("\nSee CLAUDE.md and THREAT_MODEL.md for what the green badge covers.")
+        print("\nSee ARCHITECTURE.md and THREAT_MODEL.md for what the green badge covers.")
         return 1
     sites = sum(len(v) for v in COVERAGE.values())
     lanes = ", ".join(f"{n} -> {l.job}" for n, l in sorted(LANES.items()))

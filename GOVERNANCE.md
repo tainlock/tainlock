@@ -27,7 +27,7 @@ That means, honestly:
 
 ## What does not change with governance
 
-The four principles in [`CLAUDE.md`](CLAUDE.md) and
+The four principles in [`ARCHITECTURE.md`](ARCHITECTURE.md) and
 [`CONTRIBUTING.md`](CONTRIBUTING.md) — deterministic security path, honest
 limits, fail closed, developer-in-threat-model — are load-bearing for every
 published guarantee. A future maintainer team inherits them; a change to them

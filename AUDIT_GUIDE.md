@@ -29,7 +29,7 @@ a guarantee is only as good as the assumptions under it.
 **3. [`THREAT_MODEL.md`](THREAT_MODEL.md) — 10 min.** Per-layer guarantees
 and their limits. Cross-check any row against the register and the ledger;
 the three are kept consistent by the same-commit rules in
-[`CLAUDE.md`](CLAUDE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+[`CONTRIBUTING.md`](CONTRIBUTING.md#same-commit-rules).
 
 **4. [`SPEC.md`](SPEC.md) — 10 min.** The model itself: trust levels,
 capabilities, dispositions, strictest-wins, fail-closed, and the versioned

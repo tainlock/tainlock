@@ -148,7 +148,7 @@ public struct DecisionToken: Sendable {
     ///
     /// NOT a secret and never a security input: it is a correlation key. It is
     /// random rather than a counter only so that it needs no overflow rule and
-    /// no shared state (see the "counters never wrap" rule in CLAUDE.md).
+    /// no shared state (see the "counters never wrap" rule in ARCHITECTURE.md).
     public let decisionID: String
     /// When the token was minted — just after the policy decision, before
     /// any human checkpoint wait. Informational: no maximum age is enforced.

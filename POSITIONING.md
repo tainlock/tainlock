@@ -188,7 +188,7 @@ not a threat:
 - **Overlap is resolved toward the platform.** When an Apple primitive fully
   subsumes a Tainlock convenience, Tainlock deprecates the convenience and
   documents the platform equivalent — it does not compete to keep surface area.
-  Smaller surface is the goal (see CLAUDE.md).
+  Smaller surface is the goal (see CONTRIBUTING.md).
 - **The standard outlives the adapter.** The portable model and wire format
   ([SPEC.md](SPEC.md)) are versioned independently of both the library and any
   Apple SDK, so a policy authored today remains meaningful even as the Apple
