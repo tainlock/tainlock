@@ -1450,6 +1450,10 @@ claims is worth as little as a policy that silently changes its meaning.
 - Editorial changes (typos, wording, link fixes) do **not** bump the revision.
 - Per-commit detail is the git history of this file; the table below is the
   coarse map, and the header stamp is what a reader cites.
+- Revision rows name files as they were at the time. `AUDIT_REPORT_*.md`,
+  `FINDINGS_POST_P51.md` and `REVIEW_FINDINGS.md` were consolidated into
+  [AUDIT_HISTORY.md](AUDIT_HISTORY.md) at P57; the originals can be read
+  unchanged at commit `ce54dd7`.
 
 | Revision | Library | Scope |
 | --- | --- | --- |

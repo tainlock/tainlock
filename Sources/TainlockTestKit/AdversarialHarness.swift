@@ -155,7 +155,7 @@ public enum DefenseStatus: String, Sendable, CaseIterable {
 /// models precisely so the wire shape of a published artifact is decoupled
 /// from the in-memory shape of a test fixture. Adding the conformance here
 /// would couple them and make a field rename a wire change. Recorded so a
-/// future reader does not add it to close a phantom gap (AUDIT_REPORT_P42
+/// future reader does not add it to close a phantom gap (AUDIT_HISTORY.md
 /// F-12).
 public struct AttackCase: Sendable {
     public let id: String

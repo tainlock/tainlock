@@ -76,6 +76,10 @@ defect — report it.
 - [`PLATFORM_ASSUMPTIONS.md`](PLATFORM_ASSUMPTIONS.md) — every Apple platform
   behavior the code leans on, classified DOCUMENTED / FORUM-SOURCED /
   INFERRED with degradation-if-wrong.
+- [`AUDIT_HISTORY.md`](AUDIT_HISTORY.md) — every defect the project's own
+  review passes found, with its fixing commit, the test that pins it and its
+  status today. The passes were AI-assisted self-reviews directed by the
+  maintainer, not an independent audit, and the file says so first.
 - [`SECURITY.md`](SECURITY.md) — the disclosure→corpus workflow: a reported
   bypass lands as a *failing* corpus case first, and the fix is what flips it.
 - Governance and IP: [`GOVERNANCE.md`](GOVERNANCE.md) (single-maintainer

@@ -108,7 +108,7 @@ enum GuardedDiagnostics {
         + "or call Tainlock.guardAction by hand")
 
     /// **Unreachable today, retained on purpose — and untested for that
-    /// reason, which is a choice rather than an oversight (AUDIT_REPORT_P42
+    /// reason, which is a choice rather than an oversight (AUDIT_HISTORY.md
     /// F-5).** `Guarded.swift` gives `capabilities:` no default value, so
     /// omitting it is a *Swift compile error* on the attribute itself and the
     /// macro never runs. There is consequently no negative-compile fixture

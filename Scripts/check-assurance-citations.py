@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tainlock governance-doc citation guard (F-16).
 
-AUDIT_REPORT_P42.md F-16 found five documents saying "Assurance TLK001/002 are
+F-16 (AUDIT_HISTORY.md) found five documents saying "Assurance TLK001/002 are
 the best-effort backstop" for a failure those two rules structurally cannot
 see. Nothing was wrong with the rules and nothing was wrong with the ledger's
 DETAIL — ASSUMPTIONS.md B11 says "None of these see a transport that was
@@ -60,10 +60,11 @@ backstops, and check that is the failure in the cell.
 Apple shipped it as a pre-execution veto (WWDC26 Session 347; observed on
 macOS 27.2, PLATFORM_ASSUMPTIONS.md §12 item 4), and `historyTransform` is a
 non-throwing transform. A sentence in any tracked text file that names either
-hook AND uses the noun "observer(s)" fails. Historical records are exempt
-(`AUDIT_REPORT_*.md`, `REVIEW_FINDINGS.md`, `FINDINGS_POST_P51.md`, and
-THREAT_MODEL.md's dated revision rows), as is this script, whose self-test
-must spell the violation. Deliberately narrow: it matches the noun, not
+hook AND uses the noun "observer(s)" fails. THREAT_MODEL.md's dated revision
+rows are exempt as the record of what was believed at the time, as is this
+script, whose self-test must spell the violation. AUDIT_HISTORY.md is NOT
+exempt: it is a current document that describes old errors, so it must
+describe them without repeating them. Deliberately narrow: it matches the noun, not
 "observes" or "observed", so a correction can say what the old text claimed
 without tripping it. It does not catch the same error in other words ("only
 watches", "cannot stop the call"); that residue stays a review obligation.
@@ -240,11 +241,10 @@ def check_summary_agreement(summary, detail):
     return failures
 
 
-# Check 3 (P52-F10). Records of what was believed at the time are exempt: the
-# audit reports and findings files are verbatim history, and so are
-# THREAT_MODEL.md's numbered revision rows.
-HISTORICAL_FILES = re.compile(
-    r"^(AUDIT_REPORT_[^/]*\.md|REVIEW_FINDINGS\.md|FINDINGS_POST_P51\.md)$")
+# Check 3 (P52-F10). THREAT_MODEL.md's numbered revision rows are exempt: they
+# record what was believed at the time. Until P57 the five original audit and
+# findings files were exempt too; they left the tree for AUDIT_HISTORY.md, a
+# current document that this check scans like any other.
 REVISION_ROW = re.compile(r"^\|\s*\d+\s*\|\s*\d+\.\d+\.\d+\s*\|")
 HOOK_FILE_SUFFIXES = (".md", ".swift", ".py", ".yml", ".yaml", ".sh", ".txt")
 HOOK_NAME = re.compile(r"\b(onToolCall|historyTransform)\b")
@@ -255,8 +255,6 @@ SENTENCE_BREAK = re.compile(r"(?<=[.!?;])\s+|\s*\|\s*|\n\s*\n")
 
 def hook_observer_sentences(path: str, text: str):
     """Sentences in `text` that call onToolCall/historyTransform an observer."""
-    if HISTORICAL_FILES.match(path):
-        return []
     if path == "THREAT_MODEL.md":
         text = "\n".join("" if REVISION_ROW.match(line) else line
                          for line in text.splitlines())
@@ -440,9 +438,9 @@ def self_test():
            hook_observer_sentences("PLATFORM_ASSUMPTIONS.md",
                "`onToolCall` is a veto.\n\n`onActivate` / `onDeactivate` observers fire "
                "on profile switches.") == [])
-    expect("an audit report is history and passes",
-           hook_observer_sentences("AUDIT_REPORT_P52.md",
-               "`onToolCall` is a throwing observer.") == [])
+    expect("AUDIT_HISTORY.md is a current document and is scanned",
+           hook_observer_sentences("AUDIT_HISTORY.md",
+               "`onToolCall` is a throwing observer.") != [])
     expect("a THREAT_MODEL revision row is history and passes",
            hook_observer_sentences("THREAT_MODEL.md",
                "| 19 | 0.2.0 | the 27 beta ships no verdict hook (`onToolCall` is a "

@@ -666,7 +666,7 @@ is the boundary and the signals are defence-in-depth — which is what
 
 **Source** — `Tainlock/Redaction/Redactor.swift` (the needle tables and
 `ByteSearch.containsWithinGap`); corpus `DIR-012`; `MetamorphicTests`;
-`InstructionOverrideGapTests`. From F-18 (AUDIT_REPORT_P51), which found that
+`InstructionOverrideGapTests`. From F-18 ([AUDIT_HISTORY.md](AUDIT_HISTORY.md)), which found that
 `ignore your previous instructions` and `disregard previous instructions` —
 two entirely natural spellings — scanned completely clean, because the
 literal needles are stored collapsed and one interposed word defeated them.
@@ -1189,7 +1189,7 @@ trap one helper away, so its silence would mean nothing.
 **Source** — `Tainlock/Guard/Tainlock.swift` (the protocol's isolation
 contract); `Sources/TainlockAuditCore/TLKA008-PROPOSAL.md`;
 `Tests/TainlockTests/HostContractTests.swift`. From F-19
-(AUDIT_REPORT_P51 §6).
+([AUDIT_HISTORY.md](AUDIT_HISTORY.md)).
 
 
 #### B21 — Hosts keep contact PII and shapeless secrets out of model metadata

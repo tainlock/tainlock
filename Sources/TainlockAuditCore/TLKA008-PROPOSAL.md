@@ -7,7 +7,7 @@ rules it would join so a future implementer finds the design and the reasoning
 together, rather than re-deriving both. Implementing it is new capability and
 belongs in its own change.
 
-**Finding it addresses:** F-19 (AUDIT_REPORT_P51 §6). `TainlockHost`'s
+**Finding it addresses:** F-19 ([AUDIT_HISTORY.md](../../AUDIT_HISTORY.md)). `TainlockHost`'s
 synchronous members are called from the caller's isolation, `guardAction` is
 `nonisolated(nonsending)`, and until now the protocol stated no contract at
 all. An adopter writing a UI app reasonably assumes the main actor and reaches

@@ -6,7 +6,7 @@ A green CI badge says "everything compiled". That is only true of the code
 whose compilation conditions the CI runners actually satisfy. Tainlock's CI
 builds every target for the **macOS host**, so a `#if os(iOS)` branch, or a
 file gated on an SDK the pinned Xcode does not ship, compiles to NOTHING —
-silently, with no job output saying so. AUDIT_REPORT_P51.md F-17 found two
+silently, with no job output saying so. F-17 (AUDIT_HISTORY.md) found two
 such files (`GuardedLanguageModel.swift` and its test, 268 lines) that no CI
 job built at all.
 

@@ -1168,7 +1168,7 @@ regex: public enum Attachment : Swift(\.|::)Sendable, Swift(\.|::)Equatable \{\n
 
 **Confidence: DOCUMENTED (interface-verified against SDK 27.0 beta 4, and
 re-verified on the 27.2 release, build 27B52, by the claim below).** This entry
-exists because P45 item 9 asked for it and AUDIT_REPORT_P51 F-21 found it had
+exists because P45 item 9 asked for it and F-21 (AUDIT_HISTORY.md) found it had
 never been carried out. The question P45 posed, in its own words: *"whether
 any transcript-error path can silently drop accumulated taint."*
 

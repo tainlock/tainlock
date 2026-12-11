@@ -1186,7 +1186,7 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # Conditional-compilation coverage (AUDIT_REPORT_P51.md F-17).
+  # Conditional-compilation coverage (AUDIT_HISTORY.md F-17).
   #
   # Every job above builds for the macOS HOST. That leaves two classes of code
   # compiled by nothing: `#if os(iOS)` branches, and files gated on an SDK the
