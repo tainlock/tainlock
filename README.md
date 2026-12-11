@@ -18,6 +18,10 @@ library.
 > prompt-injected model is fully compromised, it cannot talk its way past the
 > gate — because the gate never asks the model's opinion.
 
+Reviewing the project rather than adopting it? [AUDIT_GUIDE.md](AUDIT_GUIDE.md)
+orders the documents into a one-hour read, and
+[ARCHITECTURE.md](ARCHITECTURE.md) is the design.
+
 ---
 
 ## Requirements
