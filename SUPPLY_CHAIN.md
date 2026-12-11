@@ -2,9 +2,9 @@
 
 Tainlock enforces trust boundaries for other apps; this document is where it
 accounts for its own. It is written for the reader who checks this first — a
-security reviewer, or an acquirer's diligence team — and it follows the
-project's second principle: every control below states what it guarantees
-**and** what it does not.
+security reviewer, or a company's review before it adopts a dependency — and
+it follows the project's second principle: every control below states what
+it guarantees **and** what it does not.
 
 The one-paragraph summary: **the runtime trusted computing base contains zero
 third-party code**, and that is a machine-enforced property, not a README

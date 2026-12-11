@@ -1,7 +1,7 @@
 # Auditing Tainlock in one hour
 
 The reading order for a first-time reviewer — a security engineer, an
-acquirer's counsel, or a contributor deciding whether the project's claims
+adopter's counsel, or a contributor deciding whether the project's claims
 survive contact. Every artifact below already exists; this guide only orders
 them so diligence takes an hour, not a week of discovering which document
 answers what. It adds no claims of its own.

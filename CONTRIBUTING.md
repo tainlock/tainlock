@@ -132,7 +132,7 @@ reasoning behind each rule is in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Do not add a second LLM as an output/input classifier "to improve detection."
 - Do not turn a tamper-*evident* mechanism into a claimed tamper-*proof* one.
 - Do not broaden the public API for convenience; smaller surface = more
-  auditable and more acquirable.
+  auditable.
 - Do not guess at iOS 26 SDK APIs you cannot verify compile — say so instead.
 - Do not silence concurrency warnings with `@unchecked`/`nonisolated(unsafe)`
   unless genuinely justified and commented.

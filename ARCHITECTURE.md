@@ -40,9 +40,8 @@ stop and tell the maintainer rather than proceeding.
 2. **Honest limits over bold claims.** Every control documents what it does NOT
    guarantee. Never upgrade "tamper-evident" to "tamper-proof," "detection" to
    "prevention," or "defense-in-depth" to "bulletproof." The conservative
-   framing is a feature: it is what survives security review and acquisition
-   diligence. A tool that overclaims dies the first time a researcher finds one
-   bypass.
+   framing is a feature: it is what survives security review. A tool that
+   overclaims dies the first time a researcher finds one bypass.
 
 3. **Fail closed.** Any ambiguity in a security decision resolves to the
    stricter disposition. The strictest matching rule wins. Default-deny over

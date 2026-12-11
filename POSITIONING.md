@@ -287,7 +287,7 @@ stays a decision rather than a memory.
 - **No competing with the OS on device security, UI, or model inference.** Those
   are the platform's; Tainlock layers on them.
 - **No growth of the public API "for convenience."** Smaller surface is more
-  auditable and more acquirable.
+  auditable.
 
 ---
 

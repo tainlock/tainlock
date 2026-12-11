@@ -73,8 +73,8 @@ the CI workflow file itself) are the parts an outsider can check.
 Tainlock is licensed **Apache-2.0**, deliberately, for reasons worth recording:
 
 - **The express patent grant** (Apache-2.0 §3) is the property corporate
-  adopters and acquisition diligence look for in security infrastructure.
-  MIT's silence on patents is a diligence question mark; Apache-2.0 answers
+  adopters' legal review looks for in security infrastructure. MIT's
+  silence on patents is an open question in that review; Apache-2.0 answers
   the question in the license text.
 - **Explicit contribution licensing** (§5) plus the DCO gives clean,
   transferable IP without CLA friction.

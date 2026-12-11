@@ -5,8 +5,8 @@
 //
 //  An append-only record of every gate decision. Critical for two reasons:
 //  (1) it gives developers a forensic trail when something goes wrong, and
-//  (2) it is the evidence surface a security reviewer (or an acquirer's
-//  diligence team) inspects to verify the guarantees actually held.
+//  (2) it is the evidence surface a security reviewer (or an adopter's
+//  compliance team) inspects to verify the guarantees actually held.
 //
 //  Kept deliberately small and dependency-free so it can be part of the
 //  trusted computing base.
