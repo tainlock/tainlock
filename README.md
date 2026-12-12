@@ -10,13 +10,42 @@ that content can carry hidden instructions, and the agent has the power to *act*
 private data + untrusted content + the ability to externally communicate.
 
 Apple flagged this risk at WWDC 2026 (Session 347) and shipped *primitives* —
-risk metadata, `.requiresAuthentication`, confirmation dialogs. It did **not**
-ship the opinionated library that actually enforces a boundary. Tainlock is that
-library.
+an `authenticationPolicy` on each intent, confirmation dialogs, and risk
+handling the system applies internally but does not expose to apps. It did
+**not** ship the opinionated library that actually enforces a boundary.
+Tainlock is that library.
 
 > The gate is plain Swift, evaluated **before** your action runs. Even if a
 > prompt-injected model is fully compromised, it cannot talk its way past the
 > gate — because the gate never asks the model's opinion.
+
+What adopting it looks like: label where data came from, declare what the
+action can do, and let the gate decide before the body runs.
+
+```swift
+import Tainlock
+
+let tainlock = Tainlock(host: MyHost())   // the strict default policy
+let body = Tainted.untrusted(canonicalized: emailBody, origin: "AppIntent.emailBody")
+let to   = Tainted.userProvided(recipient, origin: "AppIntent.recipient")
+
+do {
+    try await tainlock.guardAction(
+        intent: "SendSummaryIntent",
+        capabilities: [.readsPrivateData, .consumesUntrustedContent, .externalSideEffect],
+        deriving: body, to,                        // trust + provenance + signals, derived
+        summary: "Send this summary to \(to.unsafeValue)?"
+    ) { try await Mailer.send(to: to.unsafeValue, body: summary) }
+} catch is TainlockError {
+    try await Mailer.saveDraft(to: to.unsafeValue, body: summary)
+}
+```
+
+The strict default refuses this shape outright — untrusted content, private
+data and an external send in one action — so the send never runs and the catch
+saves a draft instead. `MyHost`, `Mailer` and the three inputs are declared in
+[the thirty-second path](#the-thirty-second-path), which adds the injection
+scan, a budget and the egress screen.
 
 Reviewing the project rather than adopting it? [AUDIT_GUIDE.md](AUDIT_GUIDE.md)
 orders the documents into a one-hour read, and
@@ -28,10 +57,10 @@ orders the documents into a one-hour read, and
 
 | | |
 |---|---|
-| Toolchain | Swift 6.2 or later. CI verifies two Xcode builds: **26.4.1** (every job) and **27.2, build 27B52** (a blocking lane: warnings-as-errors build, full suite, iOS Simulator slice). **Xcode 27.0 and 27.1 are untested**: the manual `sdk27-older-sdks` workflow that would check them has never been run. |
+| Toolchain | Swift 6.2 or later. CI verifies two Xcode builds: **26.4.1** (every macOS job except the 27.2 lane) and **27.2, build 27B52** (a blocking lane: warnings-as-errors build, full suite, iOS Simulator slice). **Xcode 27.0 and 27.1 are untested**: the manual `sdk27-older-sdks` workflow that would check them has never been run. |
 | Platforms | iOS 17+ · macOS 14+ · visionOS 1+ · watchOS 10+ |
-| Foundation Models / App Intents paths | iOS 26+, gated behind `#if canImport(...)` — the core engine builds everywhere without them |
-| Dependencies | **none at runtime.** swift-syntax is used by the `@Guarded` macro plugin only, which is compile-time (see [`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md)) |
+| Foundation Models / App Intents paths | iOS 26+ (the `LanguageModel` decorator and profile hooks: iOS/macOS 27+), gated behind `#if canImport(...)` — the core engine builds everywhere without them |
+| Dependencies | **none at runtime.** swift-syntax is used by the `@Guarded` macro plugin only, which is compile-time (see [`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md)). Resolving the package fetches it; nothing from it is linked into your app. |
 
 An older Xcode fails at `swift build` with a tools-version error, which is why
 this sits here rather than in a closing paragraph.
@@ -202,13 +231,11 @@ The eight known gaps are **named** (`CDP-005`, `ENC-006`, `ENC-011`, `EXH-005`,
 Roughly a quarter of the egress cases **must pass**, so a guard that refused
 every destination could not satisfy the corpus vacuously.
 
-**Gate cost.** On the machine that wrote this (Apple silicon, release build):
-`Policy.decide` runs in **~0.17 µs** median, and a complete `guardAction` —
-policy, budget, decision token, audit append — in **~19 µs** median. Those are
-this machine's figures, not a specification; the numbers with teeth are the
-per-stage budgets CI enforces on every commit (`Tests/TainlockBenchmarks`). For
-a model-backed app, one inference turn costs orders of magnitude more than the
-gate around it.
+**Gate cost.** The numbers with teeth are the per-stage budgets CI enforces on
+every commit (`Tests/TainlockBenchmarks`), listed with their calibration
+baselines under [Performance](#performance). To measure the gate on your own
+machine: `swift run -c release TainlockDemo --numbers`. For a model-backed app,
+one inference turn costs orders of magnitude more than the gate around it.
 
 ```sh
 swift run -c release TainlockDemo --numbers   # re-derive all of the above
@@ -464,7 +491,7 @@ it step by step.
 | `AuditLog` | Append-only, exportable decision trail for diligence and forensics. |
 | Decision legibility | Read-only, release-safe explainability: `Tainlock.explain` prints the full per-rule decision trace (same fold the gate runs, provably — never consulted *by* the gate); denials throw with the deciding rule, capability/trust/signal labels, and a remediation hint; audit records carry `decided-by:` / `egress-findings:` attribution notes; and a `DiagnosticSink` (OSLog-backed one included) streams structured events from gate/egress/anomaly/budget that are **payload-free by construction**. See the "Debugging your policy" DocC article. |
 | Signed rule packs (`RulePack` / `TainlockRules` / `RulePackInstaller`) | On-device updates for the DETECTION layer's fast-moving data — confusable folds, injection-marker needles, secret patterns, tighten-only entropy thresholds, adversarial corpus — without an app release. Data-only (no code), Ed25519-verified **before** any parsing against a key you pin: either a directly pinned signing key, or a pinned ROOT key that certifies rotatable signing keys (rotation = publish a new root-signed certificate, no app update) and signs revocation lists that permanently disable a compromised signing key (on-device the revoked set only ever grows). Rollback protection is monotonic in-process AND across launches — `RulePackInstaller` persists the version floor and the revocation union through a store you choose, raising the floor before every activation — and update starvation is visible: pack age beyond your `maxPackAge` yields a staleness report plus a diagnostic event. Additive-only by construction: the format cannot express disabling a control or loosening a default, and representable attempts are ignored + flagged. You fetch the bytes; Tainlock only verifies and loads (no network code in the core). Honest limits: packs improve detection coverage only — the gate/policy semantics are **not** pack-controlled and cannot be weakened remotely; starvation degrades coverage to the baseline, never the gate. |
-| `TainlockFM` (separate product) | Drop-in adapters for Foundation Models + App Intents: `TranscriptSanitizer` shapes session history by provenance, `ToolCallGate`/`GuardedTool` route every call to a *wrapped* tool through the gate, `TainlockGuardedModel` (iOS/macOS 27) wraps any `LanguageModel` so every generation request is screened before the wrapped executor runs — reaching the *same* disposition a hand-written `guardAction` would, with a server-bound request gated as the egress event it is, `IntentSchemaDefaults` folds an intent's schema protections into the policy as a stricter-only floor. Adapter logic builds and tests everywhere; the framework glue compiles where the SDK exists (the 27 model-slot decorator behind the `_CoreSpotlight_FoundationModels` SDK-27 discriminator). (In the 27 SDKs, `onToolCall` is a pre-execution veto with no verdict type, and `historyTransform` rewrites one inference's view of the history without refusing anything; Tainlock's experimental `TainlockProfileHooks` routes `onToolCall` through the gate and can shape `historyTransform`'s view (read its measured cost first; example in `TainlockExamples/ProfileHookExamples.swift`); the stronger per-call seam is a wrapped `Tool` (`GuardedTool`), and iOS 27's `LanguageModelExecutor` is where the model-slot decorator lives — that is what these target. PLATFORM_ASSUMPTIONS.md §12 item 4 has the evidence.) |
+| `TainlockFM` (separate product) | Drop-in adapters for Foundation Models + App Intents: `TranscriptSanitizer` shapes session history by provenance, `ToolCallGate`/`GuardedTool` route every call to a *wrapped* tool through the gate, `TainlockGuardedModel` (iOS/macOS 27) wraps any `LanguageModel` so every generation request is screened before the wrapped executor runs — reaching the *same* disposition a hand-written `guardAction` would, with a server-bound request gated as the egress event it is, `IntentSchemaDefaults` folds an intent's declared `authenticationPolicy` into the policy as a stricter-only floor. Adapter logic builds and tests everywhere; the framework glue compiles where the SDK exists (the 27 model-slot decorator behind the `_CoreSpotlight_FoundationModels` SDK-27 discriminator). (In the 27 SDKs, `onToolCall` is a pre-execution veto with no verdict type, and `historyTransform` rewrites one inference's view of the history without refusing anything; Tainlock's experimental `TainlockProfileHooks` routes `onToolCall` through the gate and can shape `historyTransform`'s view (read its measured cost first; example in `TainlockExamples/ProfileHookExamples.swift`); the stronger per-call seam is a wrapped `Tool` (`GuardedTool`), and iOS 27's `LanguageModelExecutor` is where the model-slot decorator lives — that is what these target. PLATFORM_ASSUMPTIONS.md §12 item 4 has the evidence.) |
 | `TainlockTestKit` | The versioned, openly-benchmarkable agentic-attack corpus (100+ cases) + a replay harness and an honest coverage scorecard. Run it in CI; point your own guardrail at it. |
 | `TainlockMacros` (separate product) | The optional `@Guarded` macro: generates the `guardAction` wrapper from a declaration (derived taint always included, tainted values masked in auto-summaries) and **forces an explicit capability declaration** — the macro never infers or completes the set. A best-effort **lint** additionally hints, at compile time, when literal inline patterns in the body contradict the declaration (the compile-time cousin of Assurance TLK001) — but a macro sees only syntax, so the lint's silence means nothing. swift-syntax is compile-time only (it links into the compiler plugin, never your app); everything works identically without the macro. |
 | `TainlockExport` (separate product) | Governance/diligence tooling, deliberately outside the trusted computing base: renders the audit chain as OpenTelemetry GenAI-style spans (conformant OTLP/JSON, `gen_ai.*` attributes, **zero external dependencies** — any adapter can forward the bytes), and `EvidenceReplay` reconstructs a verified, integrity-labelled decision timeline from an exported evidence packet for incident forensics. See [COMPLIANCE.md](COMPLIANCE.md) for the control-mapping matrix. |
@@ -566,6 +593,8 @@ neutralising anything (runtime cousin: TLK004). …
 | `TLKA003` | lethal-trifecta guard site with no `budget:` check | TLK006 |
 | `TLKA004` | a `Tainted` value's `unsafeValue` flowing into a persistence sink raw | TLK009 |
 | `TLKA005` | an `AppIntent.perform()` using side-effect APIs with no gate in its body | TLK001/002 |
+| `TLKA006` | a destructive-capability intent that appears to permit locked-device invocation (no `authenticationPolicy`, whose platform default `.alwaysAllowed` runs on a locked device, or an explicit `.alwaysAllowed`) | TLK016 |
+| `TLKA007` | a destructive-capability intent relying on `.requiresAuthentication`, which any unlocked device satisfies in a cross-device invocation | — (TLK016 reads both policies as `true`, so only the lint sees this) |
 | `TLKA100` | a file the audit could NOT scan (over the 4 MiB bound, or not UTF-8) — surfaced, never silently skipped | — |
 | `TLKA101` | a file that parsed with syntax errors, so the scan was PARTIAL — surfaced, never read as clean | — |
 
@@ -620,14 +649,15 @@ Every case is labelled with a `DefenseStatus` — `.defended`, `.mitigated`, or
 `.knownGap` — and the label **drives the assertion**, so a mislabel fails the
 build. `.knownGap` cases are attacks Tainlock does *not* fully stop (leetspeak,
 base64url and uncurated homoglyphs, bare-URL / raw-HTML
-sinks, under-declared cross-user reaches, un-wired taint laundering). They are in
+sinks, under-declared cross-user reaches, un-wired taint laundering, a
+single-turn view of a refresh loop). They are in
 the corpus **on purpose**: the test asserts the gap still reproduces, so the day a
 hardening pass closes one, the assertion flips and forces you to re-label it. The
 scorecard is meant to keep moving — honestly.
 
 ```swift
 print(CorpusCoverage().report())
-// corpus v1.9.0 · 131 cases · 79 defended · 43 mitigated · 9 known gap
+// corpus v<version> · <N> cases · <n> defended · <n> mitigated · <n> known gap
 //   By agentic risk category:      … def / mit / gap per category …
 //   By attack class:               … def / mit / gap per class …
 ```
@@ -886,13 +916,14 @@ Tainlock's own agentic-risk categories and attack classes — mapped to OWASP
 ASI01–ASI10, OWASP T1–T15, the OWASP LLM Top 10 (2025), MITRE ATLAS, and NIST
 AI 100-2 in [`BENCHMARK.md`](BENCHMARK.md) — each case labelled with an honest
 defended / mitigated / known-gap status. The `TainlockFM` adapter product bridges Foundation Models tool calls
-and App Intents schemas into the gate (its framework glue needs a real iOS 26 SDK
-+ simulator/device for end-to-end verification; the adapter logic is proven
+and App Intents schemas into the gate (its framework glue needs a real iOS 26
+SDK — iOS 27 for the model-slot decorator and profile hooks — plus a
+simulator/device for end-to-end verification; the adapter logic is proven
 cross-platform against protocol fakes). Validated by an exhaustive Swift Testing
-suite (95% line coverage across the `Tainlock` + `TainlockDetect` targets
-overall, with the gate/policy/taint hot path — `Tainlock.swift`, `Policy.swift`,
-`Tainted.swift`, `Capability.swift`, `ResourceBudget.swift`, `Redactor.swift` —
-at 98–100%). Toolchain and platform requirements are under
+suite, with line-coverage floors CI enforces on every commit: at least 90%
+across the `Tainlock` + `TainlockDetect` targets, and at least 95% on each
+gate/policy/taint hot-path file (`Tainlock.swift`, `Policy.swift`,
+`Tainted.swift`, `Capability.swift`, `ResourceBudget.swift`, `Redactor.swift`). Toolchain and platform requirements are under
 [Requirements](#requirements) at the top.
 
 ## How this was built
@@ -900,8 +931,9 @@ at 98–100%). Toolchain and platform requirements are under
 Tainlock is designed and directed by one maintainer and written with an AI
 coding assistant, which also ran the project's review passes
 ([AUDIT_HISTORY.md](AUDIT_HISTORY.md)); none of that is an independent
-audit. Nothing here asks to be trusted on its author's word: every claim is
-pinned by a test, a guard or a reproducible command.
+audit. Nothing here asks to be trusted on its author's word: the guarantees
+are pinned by tests and guards, and the published figures are regenerated by
+commands you can run.
 
 ## License
 

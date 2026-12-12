@@ -113,6 +113,57 @@ struct ThirtySecondPathTests {
             """)
     }
 
+    /// The README's OPENING example (P58) is the first code a visitor sees,
+    /// above the requirements table. It is a cut-down thirty-second path, so
+    /// it is held to the same mirror rather than given a mirror of its own:
+    /// every non-blank line must appear verbatim in `thirtySecondPath`, and
+    /// the only line allowed to differ is the `Tainlock(host:)` line the
+    /// flagship test already declares (the mirror injects `audit:`). Two-sided,
+    /// like the test above: an allowlisted line that starts matching fails.
+    @Test("the README's opening example is lifted line for line from the mirror")
+    func openingExampleIsLiftedFromTheMirror() throws {
+        let readme = try #require(Self.repositoryFile("README.md"),
+                                  "README.md could not be read; this is the opening example's drift gate")
+        let examples = try #require(
+            Self.repositoryFile("Sources/TainlockExamples/Examples.swift"),
+            "the mirror's source must be readable")
+        // The opening example is the first swift fence, and it must sit above
+        // the requirements table, or it is not the opening any more.
+        let requirements = try #require(readme.range(of: "\n## Requirements\n"),
+                                        "the README no longer has a Requirements heading")
+        let fenceOpen = try #require(
+            readme.range(of: "```swift\n", range: readme.startIndex..<requirements.lowerBound),
+            "no swift fence above ## Requirements: the opening example is gone or moved")
+        let fenceClose = try #require(
+            readme.range(of: "\n```\n", range: fenceOpen.upperBound..<requirements.lowerBound),
+            "the opening example's fence never closes above ## Requirements")
+        let fence = readme[fenceOpen.upperBound..<fenceClose.lowerBound]
+        let regionStart = try #require(examples.range(of: "public static func thirtySecondPath("))
+        let regionEnd = try #require(
+            examples.range(of: "public static func policyAndTaintDemo",
+                           range: regionStart.upperBound..<examples.endIndex))
+        let mirror = examples[regionStart.lowerBound..<regionEnd.lowerBound]
+        let substitutions: Set<String> = [
+            "let tainlock = Tainlock(host: MyHost())   // the strict default policy",
+        ]
+        var unmatched: Set<String> = []
+        var checked = 0
+        for raw in fence.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            checked += 1
+            let scope = line.hasPrefix("import ") ? examples[...] : mirror
+            if !scope.contains(line) { unmatched.insert(line) }
+        }
+        #expect(checked >= 10, "the opening fence holds \(checked) lines; the check would be near-vacuous")
+        #expect(unmatched == substitutions, """
+            The README's opening example has drifted from its mirror. Lines \
+            not in thirtySecondPath (beyond the declared substitution): \
+            \(unmatched.subtracting(substitutions).sorted()). Stale \
+            substitutions: \(substitutions.subtracting(unmatched).sorted()).
+            """)
+    }
+
     /// The repo root: the nearest ancestor of this file containing
     /// `Package.swift` — walked, not counted, for the reason documented on
     /// `ReadmeNumbersTests.repositoryRoot` (a fixed component count silently
