@@ -57,9 +57,15 @@ The canonical repository is configured — and any future hosting must be
 configured — with:
 
 - protected default branch (`main`): no force pushes, no branch deletion;
-- changes land via pull request with CI green (the full `ci.yml` matrix:
-  build/test, red-team corpus replay, fuzz, thread sanitizer, supply-chain
-  guard, governance checks);
+- the maintainer pushes directly to `main`. There is no second reviewer to
+  route a pull request through, and a requirement nobody else can satisfy
+  would be a rule in name only. Contributions from anyone else arrive by
+  pull request ([`CONTRIBUTING.md`](CONTRIBUTING.md));
+- CI runs the full `ci.yml` matrix (build/test on both toolchains, red-team
+  corpus replay, fuzz, thread sanitizer, supply-chain guard, governance
+  checks) on every push and every pull request. It does not block a push to
+  `main`, but it gates a release: no tag is cut until the release commit's
+  run is green ([`RELEASING.md`](RELEASING.md), precondition 2);
 - releases only from signed tags per [`RELEASING.md`](RELEASING.md);
 - GitHub Actions pinned by full commit SHA
   ([`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md) §5).
