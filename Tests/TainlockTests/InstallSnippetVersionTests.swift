@@ -9,8 +9,9 @@
 //  `.package(url:…, from:/exact:…)` line to `TainlockVersion.library`, the one
 //  version string the package itself declares.
 //
-//  It pins CONSISTENCY, not resolvability: no release is tagged yet, and the
-//  documents say so beside each snippet. Same freshness discipline as
+//  It pins CONSISTENCY, not resolvability: whether a tag exists is a fact
+//  about the remote, which a test of the tree cannot see. The documents'
+//  wording beside each snippet is true before and after a release is tagged. Same freshness discipline as
 //  `ReadmeNumbersTests`, beside which it sits.
 //
 

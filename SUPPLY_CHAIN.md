@@ -208,7 +208,8 @@ secret**. `--init` refuses to mint a passphraseless key (it demands an
 interactive terminal and then *checks* the passphrase took, deleting the
 key if not — checked, never hoped). Rotation appends; compromise is
 announced by commenting the key out (revocation) in the same commit that
-discloses it. Fingerprints are published out-of-band with each release.
+discloses it. Fingerprints are published out-of-band with each release:
+in the project's launch article on Medium and a LinkedIn post, both under the maintainer's name.
 
 **Binding, not convention:** `sign-release.sh` refuses to sign an artifact
 set whose recorded commit (`provenance.json`, covered by `SHA256SUMS`)
@@ -233,9 +234,11 @@ swift test
 Scripts/sign-release.sh --tag vX.Y.Z    # 1. signed tag — names the artifact
 Scripts/make-release-artifact.sh dist   # 2. tarball + SBOM + provenance + SHA256SUMS, at the tag
 git push origin vX.Y.Z                  # 3. release.yml builds the same set, prints its SHA256SUMS
-# 4. compare dist/SHA256SUMS against the tag run's job summary — a
-#    compromised runner and a compromised laptop must AGREE before a
-#    signature exists; any mismatch stops the release
+# 4. compare the TARBALL line of dist/SHA256SUMS against the tag run's job
+#    summary — a compromised runner and a compromised laptop must AGREE
+#    before a signature exists; any mismatch stops the release. Only that
+#    line: provenance.json records each machine's swift/git/gzip versions,
+#    so the two SHA256SUMS files never match whole (release.yml explains)
 Scripts/sign-release.sh dist            # 5. sign dist/SHA256SUMS
 Scripts/verify-release.sh dist          # 6. verify before publishing, fail closed
 gh release upload vX.Y.Z dist/SHA256SUMS.sig
@@ -416,7 +419,8 @@ them.
 - **The trust anchor lives in the repo it anchors.** `RELEASE_SIGNING_KEYS`
   is committed; an attacker who can rewrite the repository can swap keys
   and history together. Compensating controls: out-of-band fingerprint
-  publication, TOFU continuity across releases, and signed tags (rewriting
+  publication (the launch article on Medium and a LinkedIn post, under the
+  maintainer's name), TOFU continuity across releases, and signed tags (rewriting
   a signed tag breaks verification for anyone who pinned the key earlier).
   This is tamper-*evident* against consumers who pinned once, not
   tamper-proof against a first-contact attacker. GitHub's infrastructure is

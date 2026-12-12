@@ -1,13 +1,13 @@
 # Verifying a Tainlock release
 
-> **Read this first: no release has been signed yet, so nothing verifies
-> today.** `RELEASE_SIGNING_KEYS` — the trust anchor every step below resolves
-> against — contains zero keys. Following this procedure now correctly ends in
-> a refusal, not a success. That is the right behaviour for a project with no
-> signed release (an anchor that accepted anything would be far worse), but it
-> is worth knowing before you start rather than three commands in. The first
-> signed release appends the first key to that file; from then on, everything
-> here works as written.
+> **Read this first: if `RELEASE_SIGNING_KEYS` lists no key, no release has
+> been signed, and nothing verifies.** That file is the trust anchor every
+> step below resolves against. With no key in it, following this procedure
+> correctly ends in a refusal, not a success. That is the right behaviour (an
+> anchor that accepted anything would be far worse), but it is worth knowing
+> before you start rather than three commands in. A signed release appends
+> its key before it is tagged; from then on, everything here works as
+> written.
 
 
 Every Tainlock release is a deterministic source archive plus an SBOM and a
@@ -30,8 +30,9 @@ allowed-signers format) at the repository root.
 Because that file lives in the same repository it verifies, do not take it
 purely on faith on first contact:
 
-- compare the key fingerprint against the one published with the release
-  announcement (release notes / project page), and
+- compare the key fingerprint against the one published outside GitHub, in
+  the project's launch article on Medium and a LinkedIn post, both under the maintainer's name (the release notes repeat it, but they live on the same host as
+  this file), and
 - once you have verified a release, **pin your copy** of the file; future
   releases should verify against the copy you already trust (trust on first
   use, continuity thereafter). A key that changes without an announced,
@@ -127,7 +128,7 @@ revision you verified is the revision you keep building:
 .package(url: "https://github.com/tainlock/tainlock.git", exact: "0.2.0")
 ```
 
-No release has been tagged yet, so this line resolves once the first tagged release exists. Use the version you verified in step 1; `0.2.0` is the version this
+Releases are tags `vX.Y.Z` on this repository. Use the version you verified in step 1; `0.2.0` is the version this
 checkout declares (`TainlockVersion.library`). The pinned `revision` in your
 `Package.resolved` must match the tagged commit you verified in step 1
 (`git rev-parse vX.Y.Z^{commit}`).

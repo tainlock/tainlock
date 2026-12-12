@@ -14,7 +14,9 @@
 #     '# REVOKED <date> <reason>' in the same commit that announces the
 #     compromise (a commented-out key no longer verifies anything).
 #   - Every addition or revocation is noted in SUPPLY_CHAIN.md and announced
-#     in the release notes, with the key fingerprint published out-of-band.
+#     in the release notes, with the key fingerprint published out-of-band:
+#     in the launch article on Medium and a LinkedIn post, both under the
+#     maintainer's name.
 #   - Honest limit: this file lives in the repository it verifies. An
 #     attacker who can rewrite the repository can swap keys and history
 #     together — pin the fingerprint from an out-of-band source and rely on
