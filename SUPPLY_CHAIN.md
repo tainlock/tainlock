@@ -310,6 +310,19 @@ same commit renders byte-identical SBOMs. CI generates it twice and
 byte-compares on every commit, publishes it as a build artifact, and every
 release ships it inside the signed artifact set.
 
+**Machine-independent, not only deterministic (P58).** The repository
+location comes from `git remote get-url origin`, and that depends on how the
+checkout was cloned: CI's is `https://github.com/tainlock/tainlock`, and a
+maintainer who cloned over SSH has `git@github.com:tainlock/tainlock.git`.
+Copied verbatim, the SSH form was an invalid SPDX download location and gave
+a different SBOM from CI's for the same commit. Every recognised form (scp,
+`ssh://`, `git://`, `http(s)://` with or without `.git`, credentials or a
+port) now renders as the https form, and anything else renders `NOASSERTION`.
+A validator refuses to write any other location, so an edit that bypasses
+the normaliser fails closed. `--self-test` proves both, and CI runs it before
+the render. Checked on this change: an SSH-origin render on a Mac is
+byte-identical to the SBOM CI published for the same commit.
+
 ## 5. CI hardening
 
 - Every GitHub Action in every workflow is **pinned by full commit SHA**

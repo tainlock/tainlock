@@ -1053,6 +1053,12 @@ jobs:
       # The SBOM is deterministic by construction (no clock, no locale,
       # sorted output) — generating twice and byte-comparing turns that
       # claim into a checked property on every commit.
+      # The origin normaliser and its validator (P58): an SSH-cloned
+      # maintainer and this https checkout must render the same SBOM, since it
+      # sits inside the signed release set. Self-test first, as for every guard.
+      - name: SBOM generator self-test (a non-https location must be refused)
+        run: python3 Scripts/generate-sbom.py --self-test
+
       - name: Generate SBOM (twice — must be byte-identical)
         run: |
           python3 Scripts/generate-sbom.py --output "${RUNNER_TEMP}/sbom.spdx.json"

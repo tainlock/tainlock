@@ -20,11 +20,24 @@ from SOURCE_DATE_EPOCH or the HEAD commit time), no locale, sorted keys and
 sorted collections — the same commit renders byte-identical output, so CI
 can diff two runs as a self-check.
 
+Machine-independent by construction too (P58): the repository location is
+read from `git remote get-url origin`, which differs by how a checkout was
+cloned. CI's checkout reports `https://github.com/<owner>/<repo>`; a
+maintainer who cloned over SSH has `git@github.com:<owner>/<repo>.git`.
+Copied verbatim, the SSH form gave an invalid SPDX download location AND a
+different SBOM from CI's for the same commit, and the SBOM is part of the
+signed release set. `normalize_origin` renders every recognised form as the
+https one (no `.git`, no credentials, no port); anything unrecognised
+renders NOASSERTION, as a missing remote always has. A final validator
+refuses to write a downloadLocation or documentNamespace that is not of
+the expected form, so an edit that bypasses the normaliser fails closed.
+
 This is TOOLING: it renders facts about the build, it never enters a
 security decision.
 
 Usage:
   Scripts/generate-sbom.py [--output sbom.spdx.json] [--package-path .]
+  Scripts/generate-sbom.py --self-test    # prove the origin rules hold
 
 Exit codes: 0 = written, 1 = inconsistency detected, 2 = environment error.
 Stdlib only; requires python3, git, and the Swift toolchain.
@@ -35,7 +48,9 @@ import datetime
 import importlib.util
 import json
 import os
+import re
 import subprocess
+import urllib.parse
 import sys
 from pathlib import Path
 
@@ -254,12 +269,135 @@ def build_document(manifest, resolved, guard, version, commit, origin, created):
     return document
 
 
+_SCP = re.compile(r"(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+):(?!//)(\S+)")
+_SAFE_PATH = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+")
+_DOWNLOAD = re.compile(r"git\+https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+@[0-9a-f]{40}")
+_NAMESPACE = re.compile(r"https://[A-Za-z0-9.-]+/\S+")
+
+
+def normalize_origin(origin):
+    """The https form of a git remote, or "" when the form is not recognised.
+
+    `git@host:owner/repo.git`, `ssh://[user@]host[:port]/owner/repo.git`,
+    `git://…` and `http(s)://[user:pass@]host[:port]/owner/repo(.git)` all
+    become `https://host/owner/repo`. Credentials and ports are dropped (a
+    credential must never reach an SBOM), `.git` and trailing slashes are
+    stripped, and a local path, `file://`, or anything else yields "" — the
+    caller renders that as NOASSERTION. Idempotent.
+    """
+    o = origin.strip()
+    if not o:
+        return ""
+    if "://" not in o:
+        m = _SCP.fullmatch(o)
+        if not m:
+            return ""
+        host, path = m.group(1), m.group(2)
+    else:
+        try:
+            u = urllib.parse.urlsplit(o)
+        except ValueError:
+            return ""
+        if u.scheme not in ("https", "http", "ssh", "git", "git+ssh", "ssh+git"):
+            return ""
+        host, path = u.hostname, u.path
+        if not host:
+            return ""
+    path = path.strip("/")
+    path = path[:-len(".git")] if path.endswith(".git") else path
+    path = path.rstrip("/")
+    if not _SAFE_PATH.fullmatch(path) or ".." in path.split("/"):
+        return ""
+    return f"https://{host.lower()}/{path}"
+
+
+def location_errors(document):
+    """Every downloadLocation / documentNamespace not of the expected form."""
+    errors = []
+    for package in document.get("packages", []):
+        loc = package.get("downloadLocation", "")
+        if loc != "NOASSERTION" and not _DOWNLOAD.fullmatch(loc):
+            errors.append(f"{package.get('name')}: downloadLocation {loc!r} "
+                          f"is neither NOASSERTION nor git+https://…@<sha>")
+    namespace = document.get("documentNamespace", "")
+    if not _NAMESPACE.fullmatch(namespace):
+        errors.append(f"documentNamespace {namespace!r} is not an https URI")
+    return errors
+
+
+def self_test():
+    """The origin rules, and the validator refusing what they exist to stop."""
+    failures = []
+
+    def expect(name, condition):
+        if not condition:
+            failures.append(name)
+
+    canonical = "https://github.com/tainlock/tainlock"
+    for raw in ["git@github.com:tainlock/tainlock.git",
+                "git@github.com:tainlock/tainlock",
+                "github.com:tainlock/tainlock.git",
+                "ssh://git@github.com/tainlock/tainlock.git",
+                "ssh://git@github.com:22/tainlock/tainlock.git",
+                "https://github.com/tainlock/tainlock",
+                "https://github.com/tainlock/tainlock.git",
+                "https://github.com/tainlock/tainlock/",
+                "https://x-access-token:SECRET@github.com/tainlock/tainlock.git",
+                "https://GitHub.com/tainlock/tainlock",
+                "git://github.com/tainlock/tainlock.git"]:
+        got = normalize_origin(raw)
+        expect(f"{raw!r} normalises to the https form (got {got!r})", got == canonical)
+        expect(f"{raw!r}: normalising twice changes nothing", normalize_origin(got) == got)
+    expect("a credential never survives normalisation",
+           "SECRET" not in normalize_origin("https://u:SECRET@github.com/a/b.git"))
+    for raw in ["", "/Users/someone/src/tainlock", "../tainlock", "file:///tmp/x.git",
+                "C:/src/tainlock", "ftp://host/a/b", "https://github.com/", "github.com",
+                "https://github.com/a/../b"]:
+        expect(f"{raw!r} renders NOASSERTION (normalises to \"\")", normalize_origin(raw) == "")
+
+    sha = "0123456789abcdef0123456789abcdef01234567"
+
+    def doc(origin_text, namespace):
+        return {"documentNamespace": namespace,
+                "packages": [{"name": "Tainlock",
+                              "downloadLocation": f"git+{origin_text}@{sha}"}]}
+    # The validator is what makes a bypassed normaliser fail closed: feed it the
+    # forms the normaliser exists to remove, and each must be refused.
+    for bad in ["git@github.com:tainlock/tainlock.git",
+                "ssh://git@github.com/tainlock/tainlock.git",
+                "https://u:SECRET@github.com/tainlock/tainlock"]:
+        expect(f"validator refuses downloadLocation git+{bad}@…",
+               location_errors(doc(bad, canonical + "/spdx/v/" + sha)) != [])
+    expect("validator refuses an scp-form documentNamespace",
+           location_errors(doc(canonical, "git@github.com:tainlock/tainlock/spdx/v/" + sha)) != [])
+    expect("validator accepts the normalised form",
+           location_errors(doc(canonical, canonical + "/spdx/v/" + sha)) == [])
+    expect("validator accepts NOASSERTION and the spdx.invalid namespace",
+           location_errors({"documentNamespace": "https://spdx.invalid/Tainlock/spdx/v/" + sha,
+                            "packages": [{"name": "x", "downloadLocation": "NOASSERTION"}]}) == [])
+    expect("validator accepts a resolved dependency location (with .git)",
+           location_errors({"documentNamespace": canonical + "/spdx/v/" + sha,
+                            "packages": [{"name": "swift-syntax", "downloadLocation":
+                                          f"git+https://github.com/swiftlang/swift-syntax.git@{sha}"}]}) == [])
+    for f in failures:
+        print(f"self-test FAIL: {f}")
+    if failures:
+        sys.exit(1)
+    print("generate-sbom self-test passed: every origin form maps as specified, "
+          "and the validator refuses the forms the normaliser removes.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--package-path", default=".")
     parser.add_argument("--output", default="-",
                         help="output file (default: stdout)")
+    parser.add_argument("--self-test", action="store_true",
+                        help="prove the origin normalisation and validator")
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return
 
     package_dir = Path(args.package_path).resolve()
     scripts_dir = Path(__file__).resolve().parent
@@ -302,7 +440,8 @@ def main():
         sys.exit(1)
 
     try:
-        origin = run(["git", "remote", "get-url", "origin"], cwd=package_dir)
+        origin = normalize_origin(
+            run(["git", "remote", "get-url", "origin"], cwd=package_dir))
     except subprocess.CalledProcessError:
         origin = ""  # no remote: downloadLocation degrades to NOASSERTION
 
@@ -317,6 +456,13 @@ def main():
 
     document = build_document(manifest, resolved, guard, version, commit,
                               origin, created)
+    errors = location_errors(document)
+    if errors:
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
+        print("error: refusing to write an SBOM whose locations are not of the "
+              "expected form (see normalize_origin)", file=sys.stderr)
+        sys.exit(1)
     rendered = json.dumps(document, indent=2, sort_keys=True) + "\n"
 
     if args.output == "-":
