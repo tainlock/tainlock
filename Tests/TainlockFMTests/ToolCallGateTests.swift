@@ -527,9 +527,9 @@ struct ToolCallGateTests {
         try await gate.run(
             ToolCallRequest(
                 toolName: "sendMessage",
-                arguments: [ToolArgument(label: "to", value: .untrusted("sanjay@ex\u{0430}mple.com", origin: "model"))]
+                arguments: [ToolArgument(label: "to", value: .untrusted("user@ex\u{0430}mple.com", origin: "model"))]
             ),
-            summary: "Send the summary to sanjay@ex\u{0430}mple.com?"
+            summary: "Send the summary to user@ex\u{0430}mple.com?"
         ) { }
 
         let entry = try #require(await audit.recent(1).first)
