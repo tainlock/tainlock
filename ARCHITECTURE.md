@@ -863,14 +863,17 @@ audit, not CI, found 268 lines nobody was compiling (F-17).
   there is no longer a preview to tolerate. The other jobs stay on the 26.x
   pin: they exercise the SDK-independent core, and the performance budgets
   are calibrated on that runner.
-- **Waves (P56b).** At most four Mac jobs are in flight. `build-test`,
-  `platform-slices`, `build-test-xcode27` and `sdk-drift` are wave 1, the
-  compile gate; the other nine Mac jobs run in four serial lanes after it,
+- **Waves (P56b, P58).** After the compile gate at most two Mac jobs are in
+  flight. `build-test`, `platform-slices`, `build-test-xcode27` and
+  `sdk-drift` are wave 1, the compile gate; the other nine Mac jobs run in
+  two serial lanes after it,
   each `needs:` all four wave-1 jobs plus its lane predecessor, under
   `if: !cancelled()` and all four succeeded. A wave-1 failure skips the rest
   and the run is red; after wave 1 one failure never skips another. A NEW
   Mac job joins a lane with the same `needs:` and `if:`, or it reintroduces
-  the 13-at-once request that left nine jobs unacquired. The table and the
+  the 13-at-once request that left nine jobs unacquired. Inside a job, an
+  independent check runs on `!cancelled()` so a failed sibling cannot
+  silence it (F-26; applied to `red-team` and `governance`). The table and the
   reasons no job moved to ubuntu are in SUPPLY_CHAIN.md §5, "CI job layout".
 - **27.0 GA and 27.1 are NOT verified by any lane.** The manual
   `sdk27-older-sdks.yml` workflow (`workflow_dispatch`, gates nothing)

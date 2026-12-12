@@ -23,21 +23,26 @@ concurrency:
   cancel-in-progress: true
 
 # ---------------------------------------------------------------------------
-# WAVES (P56b). This workflow has 13 macOS jobs (the xcode-27 image is a Mac
-# too). Requested all at once, the hosted pool left nine of them unacquired
-# for 25-35 minutes and then cancelled them, on three runs in a row. So at
-# most FOUR Mac jobs are in flight at any moment:
+# WAVES (P56b, narrowed in P58). This workflow has 13 macOS jobs (the
+# xcode-27 image is a Mac too). Requested all at once, the hosted pool left
+# nine of them unacquired for 25-35 minutes and then cancelled them, on three
+# runs in a row. P56b capped it at four in flight; runs 13 and 14 still had
+# jobs refused (in run 14, two of the four requested together after the
+# gate). So after the compile gate, TWO Mac jobs are in flight at most:
 #
 #   wave 1, the compile gate: build-test, platform-slices,
 #           build-test-xcode27, sdk-drift. Nothing else Mac-hosted starts
 #           until all four succeed: a tree that does not compile must not
 #           spend nine more Mac runners, and the run is red because a wave-1
 #           job is.
-#   then four serial lanes, so one runner per lane:
-#           performance-budget -> supply-chain
-#           build-provenance   -> tainlock-audit
-#           thread-sanitizer   -> break-me
-#           red-team           -> fuzz -> demo
+#   then two serial lanes, balanced on runs 13-14's durations (~30 min each),
+#   with the adversarial corpus first:
+#           red-team -> performance-budget -> fuzz -> demo
+#           thread-sanitizer -> build-provenance -> tainlock-audit
+#                            -> break-me -> supply-chain
+#
+# Two is a guess from two runs, not a measured optimum: the pool granted two
+# of four in run 14 and three of four in run 13.
 #
 # Each later job lists the four wave-1 jobs in `needs:` directly (the `needs`
 # context holds only DIRECT dependencies) and runs on the condition below:
@@ -195,7 +200,7 @@ jobs:
 
   performance-budget:
     name: Performance budget (release benchmarks)
-    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift]
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, red-team]
     if: >-
       ${{ !cancelled()
           && needs.build-test.result == 'success'
@@ -315,7 +320,15 @@ jobs:
       # between the annex's vocabulary and the deterministic artifacts' verdicts.
       # `selftest` runs too, because an oracle nobody has watched fire is a
       # claim rather than a check.
+      # Steps 4-6 run `if: !cancelled()`, for F-26's reason (see the
+      # performance-budget job): a step defaults to skipping when an earlier
+      # one failed, so a corpus regression in step 3 used to switch off the
+      # annex oracle, the invariants and the scorecard on exactly the commit
+      # under suspicion. Steps 7-8 read step 6's render, so they run only
+      # when it succeeded; a failed render would otherwise leave the old
+      # files in place and report them "current".
       - name: Empirical annex oracle (deterministic half)
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           swift test --filter TainlockEvalTests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/run.log"
@@ -335,6 +348,7 @@ jobs:
       # the interpolation pattern is the one that becomes script injection the
       # day someone swaps in a string context. Keep run blocks grep-clean.
       - name: Invariant properties (rotating seed, deeper sample)
+        if: ${{ !cancelled() }}
         env:
           RUN_ID: ${{ github.run_id }}
         run: |
@@ -357,6 +371,8 @@ jobs:
       # git-history trend line are meaningful. The freshness gate below compares
       # the whole regenerated file, so a new section needs no change here.
       - name: Render coverage scorecard and benchmark results
+        id: render
+        if: ${{ !cancelled() }}
         run: swift run TainlockScorecard write .
 
       # The committed SCORECARD.md must track the corpus: if a PR changed the
@@ -368,6 +384,7 @@ jobs:
       # rules stop applying to the tracked copy, and without the pathspec a
       # stale committed json would ship while CI stayed green.
       - name: Fail if a committed artifact is missing or stale
+        if: ${{ !cancelled() && steps.render.outcome == 'success' }}
         run: |
           paths="SCORECARD.md scorecard.json BENCHMARK.md benchmark-results.json"
           # shellcheck disable=SC2086
@@ -396,6 +413,7 @@ jobs:
       # failing at random on unrelated PRs, which is how a green build stops
       # meaning anything.
       - name: Artifacts are reproducible (render twice, compare bytes)
+        if: ${{ !cancelled() && steps.render.outcome == 'success' }}
         run: |
           set -euo pipefail
           second="${RUNNER_TEMP:-/tmp}/scorecard-second-pass"
@@ -428,7 +446,7 @@ jobs:
 
   break-me:
     name: Break-me harness (public attack surface, end to end)
-    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, thread-sanitizer]
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, tainlock-audit]
     if: >-
       ${{ !cancelled()
           && needs.build-test.result == 'success'
@@ -792,7 +810,7 @@ jobs:
 
   fuzz:
     name: Fuzz (parsers + canonicalizer, release)
-    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, red-team]
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, performance-budget]
     if: >-
       ${{ !cancelled()
           && needs.build-test.result == 'success'
@@ -984,7 +1002,7 @@ jobs:
 
   supply-chain:
     name: Supply chain (dependency guard + SBOM + signing round-trip)
-    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, performance-budget]
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, break-me]
     if: >-
       ${{ !cancelled()
           && needs.build-test.result == 'success'
@@ -1133,7 +1151,7 @@ jobs:
 
   build-provenance:
     name: Build provenance (clean-checkout release build + artifact hash)
-    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift]
+    needs: [build-test, platform-slices, build-test-xcode27, sdk-drift, thread-sanitizer]
     if: >-
       ${{ !cancelled()
           && needs.build-test.result == 'success'
@@ -1306,6 +1324,9 @@ jobs:
   # no Xcode toolchain is needed. Self-tests run FIRST, same discipline as the
   # dependency guard: a guard nobody has watched fail is a claim.
   # ---------------------------------------------------------------------------
+  # Each guard's real check runs when ITS OWN self-test passed, whatever the
+  # other guards did (P58): one red guard must not silence the other four.
+  # Same reasoning as F-26's `!cancelled()` in the performance-budget job.
   governance:
     name: Governance (license headers + doc links)
     runs-on: ubuntu-latest
@@ -1315,15 +1336,21 @@ jobs:
           persist-credentials: false
 
       - name: License-header guard self-test (violations must fail)
+        id: license_selftest
+        if: ${{ !cancelled() }}
         run: python3 Scripts/check-license-headers.py --self-test
 
       - name: License headers (every tracked code file declares Apache-2.0)
+        if: ${{ !cancelled() && steps.license_selftest.outcome == 'success' }}
         run: python3 Scripts/check-license-headers.py
 
       - name: Doc-link guard self-test (broken links must fail)
+        id: doclinks_selftest
+        if: ${{ !cancelled() }}
         run: python3 Scripts/check-doc-links.py --self-test
 
       - name: Doc links (the audit/governance reading path never dangles)
+        if: ${{ !cancelled() && steps.doclinks_selftest.outcome == 'success' }}
         run: python3 Scripts/check-doc-links.py
 
       # F-17's regression guard. Pure text, no toolchain: it fails when a
@@ -1334,9 +1361,12 @@ jobs:
       # unnoticed, which is how the last two were found by an audit rather
       # than by CI.
       - name: Conditional-coverage guard self-test (violations must fail)
+        id: coverage_selftest
+        if: ${{ !cancelled() }}
         run: python3 Scripts/check-conditional-coverage.py --self-test
 
       - name: Every conditional-compilation site is compiled by a named lane
+        if: ${{ !cancelled() && steps.coverage_selftest.outcome == 'success' }}
         run: python3 Scripts/check-conditional-coverage.py
 
       # F-16's regression guard. Five documents named TLK001/002 as the
@@ -1351,9 +1381,12 @@ jobs:
       # 27 profile hooks with the noun the pre-P54 text used for them (see
       # the script header).
       - name: Citation guard self-test (a flattened summary must fail)
+        id: citations_selftest
+        if: ${{ !cancelled() }}
         run: python3 Scripts/check-assurance-citations.py --self-test
 
       - name: Every TLK citation is real, tested, and not flattened
+        if: ${{ !cancelled() && steps.citations_selftest.outcome == 'success' }}
         run: python3 Scripts/check-assurance-citations.py
 
       # F-11's regression guard. Commit 3826756 moved ci.yml to macOS 26 /
@@ -1362,9 +1395,12 @@ jobs:
       # weaker suite than the branch, with nothing in its output saying so.
       # This is what stops the two drifting apart again silently.
       - name: Toolchain-agreement guard self-test (drift must fail)
+        id: toolchain_selftest
+        if: ${{ !cancelled() }}
         run: python3 Scripts/check-release-toolchain.py --self-test
 
       - name: release.yml and ci.yml agree on runner image and Xcode
+        if: ${{ !cancelled() && steps.toolchain_selftest.outcome == 'success' }}
         run: python3 Scripts/check-release-toolchain.py
 
   # DCO (CONTRIBUTING.md): every PR commit carries a Signed-off-by trailer.

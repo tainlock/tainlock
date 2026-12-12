@@ -337,22 +337,36 @@ release ships it inside the signed artifact set.
 `ci.yml` has 13 Mac-hosted jobs (12 on `macos-26`, one on `xcode-27`) and
 two on `ubuntu-latest`. Requested all at once, the hosted pool left nine Mac
 jobs unacquired for 25-35 minutes and then cancelled them, on three runs in
-a row (P56b). So at most **four** Mac jobs are in flight at any moment:
+a row (P56b). Capped at four, runs 13 and 14 still had jobs refused: in run
+14, two of the four requested together after the gate. So after the compile
+gate at most **two** Mac jobs are in flight (P58):
 
-| Wave | Jobs (runner) | Waits for |
-|---|---|---|
-| 1, compile gate | `build-test`, `platform-slices`, `sdk-drift` (`macos-26`); `build-test-xcode27` (`xcode-27`) | nothing |
-| 2 | `performance-budget`, `build-provenance`, `thread-sanitizer`, `red-team` (`macos-26`) | all of wave 1 succeeding |
-| 3 | `supply-chain` · `tainlock-audit` · `break-me` · `fuzz` (`macos-26`) | wave 1, and its lane predecessor: `performance-budget` · `build-provenance` · `thread-sanitizer` · `red-team` |
-| 4 | `demo` (`macos-26`) | wave 1, and `fuzz` |
-| — | `governance`, `dco` (`ubuntu-latest`) | nothing; `dco` on pull requests only |
+| Wave | Lane A (`macos-26`) | Lane B (`macos-26`) | Waits for |
+|---|---|---|---|
+| 1, compile gate | `build-test`, `platform-slices`, `sdk-drift` (`macos-26`); `build-test-xcode27` (`xcode-27`) | | nothing |
+| 2 | `red-team` | `thread-sanitizer` | all of wave 1 succeeding |
+| 3 | `performance-budget` | `build-provenance` | wave 1, and its lane predecessor |
+| 4 | `fuzz` | `tainlock-audit` | same |
+| 5 | `demo` | `break-me` | same |
+| 6 | | `supply-chain` | same |
+| — | `governance`, `dco` (`ubuntu-latest`) | | nothing; `dco` on pull requests only |
 
-Waves 2-4 are four serial lanes, so each lane holds one runner and a lane
-moves on when its own predecessor finishes, not when the slowest job of a
-wave does. Each later job names the four wave-1 jobs in `needs:` and runs
-`if: !cancelled()` and all four succeeded. If wave 1 fails, nothing after it
-starts and the run is red. After wave 1, a failed job never skips another:
-its lane successor still runs. A superseded run still stops everything.
+The lanes are balanced on runs 13 and 14's job times (about 30 minutes
+each, after a wave 1 of about 20-23), so a push takes roughly 50-55 minutes
+of execution plus queueing. Runner-minutes are unchanged; only concurrency
+changed. Two is a guess from two runs (the pool granted two of four in run
+14, three of four in run 13), not a measured optimum. Each later job names
+the four wave-1 jobs in `needs:` and runs `if: !cancelled()` and all four
+succeeded. If wave 1 fails, nothing after it starts and the run is red.
+After wave 1, a failed job never skips another: its lane successor still
+runs. A superseded run still stops everything.
+
+**Inside a job (P58).** A step's default condition skips it when any earlier
+step failed, which lets one failed check silence an independent one (F-26).
+`red-team` and `governance` run each independent check on `!cancelled()`
+(in `governance`, each guard when its own self-test passed). `supply-chain`,
+`demo`, `break-me` and `tainlock-audit` still have the default shape, which
+is recorded in AUDIT_HISTORY.md under F-26.
 
 No job moved to `ubuntu-latest`. Each candidate would stop verifying
 something: `supply-chain` checks that `swift package resolve` leaves
