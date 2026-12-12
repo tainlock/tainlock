@@ -16,7 +16,7 @@ data, ingests an attacker-controllable email body, and sends a message.
 .package(url: "https://github.com/tainlock/tainlock.git", from: "0.2.0")
 ```
 
-No release has been tagged yet, so this line resolves once the first tagged release exists.
+Releases are tags `vX.Y.Z` on this repository; `from: "0.2.0"` resolves to the newest release at or above 0.2.0. Verify a release before depending on it: see `VERIFYING.md` at the repository root.
 
 Add `Tainlock` (and `TainlockDetect` for the egress guard) to your target's
 dependencies. If your app drives a Foundation Models session or exposes App
