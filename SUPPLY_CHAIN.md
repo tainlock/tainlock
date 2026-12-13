@@ -171,8 +171,12 @@ swift build -c release
 with stock git and gzip:
 
 ```sh
-git archive --format=tar --prefix=Tainlock-<version>/ <commit> | gzip -n -9 | shasum -a 256
+git archive --format=tar --prefix=Tainlock-vX.Y.Z/ <commit> | gzip -n -9 | shasum -a 256
 ```
+
+The prefix keeps the tag's `v` (`Tainlock-v0.2.0/` for `v0.2.0`): it is
+what `git describe` names the artifact, and a prefix without it hashes
+differently.
 
 `git archive` pins entry order and mtimes to the commit; `gzip -n` drops the
 gzip timestamp/name fields. The same commit yields the same bytes — the CI

@@ -1,13 +1,11 @@
 # Verifying a Tainlock release
 
-> **Read this first: if `RELEASE_SIGNING_KEYS` lists no key, no release has
-> been signed, and nothing verifies.** That file is the trust anchor every
-> step below resolves against. With no key in it, following this procedure
-> correctly ends in a refusal, not a success. That is the right behaviour (an
-> anchor that accepted anything would be far worse), but it is worth knowing
-> before you start rather than three commands in. A signed release appends
-> its key before it is tagged; from then on, everything here works as
-> written.
+> **Every step below resolves against one file, `RELEASE_SIGNING_KEYS`, the
+> trust anchor.** A signed release appends its key to that file before it is
+> tagged, so a tagged tree carries the key its own release verifies against.
+> A tree whose `RELEASE_SIGNING_KEYS` lists no key has no signed release, and
+> there this procedure correctly ends in a refusal, not a success: an anchor
+> that accepted anything would be far worse.
 
 
 Every Tainlock release is a deterministic source archive plus an SBOM and a
@@ -69,12 +67,26 @@ Expect `Good "git" signature for tainlock-release with ED25519 key SHA256:…`
 
 ## Step 2 — verify the artifact set
 
-Download from the release page: `Tainlock-vX.Y.Z.tar.gz`, `sbom.spdx.json`,
-`provenance.json`, `SHA256SUMS`, `SHA256SUMS.sig` into one directory, then
-either run the script:
+The release page is `https://github.com/tainlock/tainlock/releases/tag/vX.Y.Z`.
+Download its five files, `Tainlock-vX.Y.Z.tar.gz`, `sbom.spdx.json`,
+`provenance.json`, `SHA256SUMS` and `SHA256SUMS.sig`, into one new, empty
+folder of their own, outside your clone. With the GitHub CLI:
 
 ```sh
-Scripts/verify-release.sh path/to/downloads RELEASE_SIGNING_KEYS
+# still in the root of your clone from step 1
+DL="$(mktemp -d)"
+gh release download vX.Y.Z -R tainlock/tainlock -D "$DL"
+```
+
+Without it, each file is at
+`https://github.com/tainlock/tainlock/releases/download/vX.Y.Z/<file name>`.
+
+The commands below run from the root of your clone, where
+`RELEASE_SIGNING_KEYS` and `Scripts/` are, and name the downloads folder as
+`$DL`. Either run the script:
+
+```sh
+Scripts/verify-release.sh "$DL" RELEASE_SIGNING_KEYS
 ```
 
 or do the core of it by hand:
@@ -83,10 +95,11 @@ or do the core of it by hand:
 # 2a. the signature over SHA256SUMS, in the domain-separated release namespace
 ssh-keygen -Y verify -f RELEASE_SIGNING_KEYS \
     -I tainlock-release -n tainlock-release \
-    -s SHA256SUMS.sig < SHA256SUMS
+    -s "$DL/SHA256SUMS.sig" < "$DL/SHA256SUMS"
 
-# 2b. every artifact against its signed digest
-shasum -a 256 -c SHA256SUMS
+# 2b. every artifact against its signed digest (SHA256SUMS names the files
+#     relative to its own folder, so the check runs there)
+(cd "$DL" && shasum -a 256 -c SHA256SUMS)
 ```
 
 Both must succeed. The script checks two more things worth mirroring by
@@ -104,8 +117,12 @@ and compare hashes, independent of the release page entirely.
 
 ```sh
 # the exact recipe is also recorded in provenance.json
-git archive --format=tar --prefix=Tainlock-<version>/ vX.Y.Z | gzip -n -9 | shasum -a 256
+git archive --format=tar --prefix=Tainlock-vX.Y.Z/ vX.Y.Z | gzip -n -9 | shasum -a 256
 ```
+
+The `v` is part of the prefix: for `v0.2.0` it is `Tainlock-v0.2.0/`, the
+folder name inside the published tarball. `Tainlock-0.2.0/` gives a
+different hash, not a sign of tampering.
 
 Compare against the `Tainlock-….tar.gz` line in the signed `SHA256SUMS`, and
 against the hash the release workflow's job summary recorded for the tag.
