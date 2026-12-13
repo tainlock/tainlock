@@ -41,11 +41,14 @@ name: Release
 # runner and a compromised laptop have to AGREE on the bytes — but it can only
 # be run on the artifact that is actually machine-independent, and that is the
 # TARBALL alone. `SHA256SUMS` also covers `sbom.spdx.json` and
-# `provenance.json`, and both embed machine facts by design: the SBOM's
-# `documentNamespace`/`downloadLocation` come from `git remote get-url origin`
-# (a maintainer who cloned over SSH renders different bytes; a checkout with no
-# remote renders `https://spdx.invalid/…`), and provenance records the local
-# `swift`, `git` and `gzip` versions verbatim.
+# `provenance.json`. provenance records the local `swift`, `git` and `gzip`
+# versions verbatim, so it differs between machines by design. The SBOM's
+# `documentNamespace`/`downloadLocation` come from `git remote get-url origin`;
+# since P58 every recognised remote form (an SSH clone included) renders as the
+# https form, so a maintainer's SBOM matches this job's (SUPPLY_CHAIN.md §4),
+# but a checkout with no remote still renders `https://spdx.invalid/…`. The
+# SBOM is therefore not part of the two-party comparison either: its equality
+# is checked after the upload, by verifying the downloaded draft.
 #
 # So compare the TARBALL hash, not the whole SHA256SUMS. Demanding they match
 # in full would fail on every honest release and be routinely overridden, which
