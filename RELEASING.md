@@ -57,12 +57,50 @@ git push origin vX.Y.Z
 #    be equal. Only that line: provenance.json records each machine's own
 #    swift/git/gzip versions, so the two SHA256SUMS files never match whole.
 
-# 5. Sign, verify as a consumer would, attach, publish
+# 5. Sign and verify the LOCAL set
 Scripts/sign-release.sh dist
 Scripts/verify-release.sh dist
-gh release upload vX.Y.Z dist/SHA256SUMS.sig
+
+# 6. Replace the draft's two machine-specific files with yours, and add the
+#    signature
+gh release upload vX.Y.Z --clobber dist/SHA256SUMS dist/provenance.json dist/SHA256SUMS.sig
+
+# 7. HARD GATE: download the draft exactly as a consumer will, and verify it
+rm -rf /tmp/tainlock-check
+gh release download vX.Y.Z -D /tmp/tainlock-check
+Scripts/verify-release.sh /tmp/tainlock-check
+
+# 8. Notes, then publish, only after step 7 passed
+gh release edit vX.Y.Z --notes-file <notes>
 gh release edit vX.Y.Z --draft=false
 ```
+
+**Why step 6 replaces two files, not only adds the signature.** The draft
+that `release.yml` staged holds the runner's whole `dist/`: tarball,
+`sbom.spdx.json`, `provenance.json` and `SHA256SUMS`. `provenance.json`
+records each machine's own swift, git and gzip versions, so the runner's
+copy differs from yours, and so does the `SHA256SUMS` line that covers it.
+Your signature is over **your** `SHA256SUMS`. Uploading only
+`SHA256SUMS.sig` would publish the runner's `SHA256SUMS` beside a signature
+over different bytes, and `VERIFYING.md` step 2a would fail for every user.
+That is what these steps said until `v0.2.0`, where it was caught before
+publishing (`AUDIT_HISTORY.md`, P59-F1). So `SHA256SUMS` and
+`provenance.json` are replaced with the copies the signature covers. The
+tarball and the SBOM stay as the runner built them: the tarball is
+deterministic, and the SBOM renders the same on both machines since P58
+([`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md) §4), so your signed `SHA256SUMS`
+lists the runner's bytes for both. Step 7 is what checks that, not this
+paragraph: if either ever differs, verification fails there.
+
+**Step 7 is a hard gate.** `--draft=false` runs only after the downloaded
+draft verifies. Verifying `dist/` (step 5) proves your local set; it says
+nothing about the files the release will actually serve.
+
+**Do not re-run the Release workflow after step 6.** While the release is
+still a draft, a re-run takes the "refresh" path in `release.yml` and
+uploads the runner's `dist/` with `--clobber`, putting the runner's
+`SHA256SUMS` and `provenance.json` back beside your signature. If a re-run
+happens anyway, repeat steps 6 and 7 before publishing.
 
 ## After tagging
 

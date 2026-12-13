@@ -11,9 +11,30 @@ name: Release
 #   Scripts/make-release-artifact.sh dist     # the TARBALL hash MUST match
 #                                             # this job's (see the note below)
 #   Scripts/sign-release.sh dist              # signs dist/SHA256SUMS
-#   Scripts/verify-release.sh dist            # verify before publishing
-#   gh release upload <tag> dist/SHA256SUMS.sig
-#   gh release edit <tag> --draft=false
+#   Scripts/verify-release.sh dist            # verify the local set
+#   gh release upload <tag> --clobber dist/SHA256SUMS dist/provenance.json dist/SHA256SUMS.sig
+#   rm -rf /tmp/tainlock-check
+#   gh release download <tag> -D /tmp/tainlock-check
+#   Scripts/verify-release.sh /tmp/tainlock-check   # HARD GATE
+#   gh release edit <tag> --notes-file <notes>
+#   gh release edit <tag> --draft=false       # only after the gate passed
+#
+# The upload REPLACES this job's SHA256SUMS and provenance.json. The draft
+# below holds this runner's whole dist/, and provenance.json records this
+# machine's toolchain versions, so this job's SHA256SUMS differs from the
+# maintainer's on that line, and the signature is over the maintainer's.
+# Uploading only SHA256SUMS.sig (what this comment said until v0.2.0) would
+# publish a signature over bytes the release does not serve, and VERIFYING.md
+# step 2a would fail for every consumer (AUDIT_HISTORY.md P59-F1, caught
+# before v0.2.0 was published). The tarball and the SBOM are byte-identical
+# on both machines and stay as this job uploaded them; the download-and-verify
+# step is what proves it, so it gates --draft=false.
+#
+# Do NOT re-run this workflow after that upload: while the release is a
+# draft, a re-run takes the refresh path at the end of this file and
+# re-uploads this runner's dist/ with --clobber, putting its own
+# SHA256SUMS and provenance.json back beside the signature. After a re-run,
+# repeat the upload and the download-and-verify step.
 #
 # THE TWO-PARTY CHECK, STATED PRECISELY. Comparing the locally built
 # release against this job's copy before signing is what makes a compromised

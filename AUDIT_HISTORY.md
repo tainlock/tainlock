@@ -201,3 +201,12 @@ ledger is complete.
 | id | source | severity | what was wrong | fixing commit | pinned by | status |
 |---|---|---|---|---|---|---|
 | P55-F1 | THREAT_MODEL.md, P55 section (not in the five reports) | not stated | The old untrusted-data fence `⟦UNTRUSTED-<UUID>⟧` contained `⟧`, which is one of the scanner's own attack markers, so every piece of shaped output was flagged as a `.delimiterEscape` attack. | `286ca16` core: one fence, quiet under its own scanner (P56); adapter follow-up `acccdd1` feat: the shaping adapter holds the shared fence (P56) | `Tests/TainlockTests/UntrustedFenceTests.swift` › `fenceAlphabetIsDisjointFromTheNeedles` (test "F1: no scanner needle is in the fence's fixed characters…", :27), also F1b (:50); `Tests/TainlockEvalTests/SharedFenceSelfNoiseTests.swift` › `shapedIsNoNoisierThanRaw`, `benignControlsAreNotFlagged` | fixed. REGISTER.md:118 G9 "Closed in P56"; both test files exist at HEAD (added in `286ca16`). |
+
+## P59-F1 (the first release)
+
+Found while publishing `v0.2.0` on 2026-12-13, not in any review report;
+listed here so that the ledger is complete.
+
+| id | source | severity | what was wrong | fixing commit | pinned by | status |
+|---|---|---|---|---|---|---|
+| P59-F1 | P59, the `v0.2.0` release (not in the five reports) | not stated | The release steps in RELEASING.md, SUPPLY_CHAIN.md §3 and the header comment of `release.yml` said to sign the local `SHA256SUMS` and upload only `SHA256SUMS.sig`. The draft `release.yml` stages holds the runner's whole `dist/`, and the runner's `provenance.json` (and so its `SHA256SUMS`) differs from the maintainer's by design. Followed as written, the published release would have served the runner's `SHA256SUMS` beside a signature over different bytes, and `VERIFYING.md` step 2a would have failed for every user. The P58 rehearsal did not catch it: it signed and verified a local set, and never downloaded and verified the files a staged draft actually serves. | the commit whose subject is `docs: publish the signed sums, not only their signature (P59-F1)`, which also adds this row (a commit cannot name its own hash) | none: no pinning test. Nothing in the tree or in CI exercises the upload to a real draft | fixed (doc only). Caught before `v0.2.0` was published: the signed `SHA256SUMS` and `provenance.json` replaced the runner's, and the downloaded draft verified before `--draft=false`. `release.yml`'s behaviour is unchanged |

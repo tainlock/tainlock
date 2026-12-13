@@ -240,10 +240,34 @@ git push origin vX.Y.Z                  # 3. release.yml builds the same set, pr
 #    line: provenance.json records each machine's swift/git/gzip versions,
 #    so the two SHA256SUMS files never match whole (release.yml explains)
 Scripts/sign-release.sh dist            # 5. sign dist/SHA256SUMS
-Scripts/verify-release.sh dist          # 6. verify before publishing, fail closed
-gh release upload vX.Y.Z dist/SHA256SUMS.sig
-gh release edit vX.Y.Z --draft=false
+Scripts/verify-release.sh dist          # 6. verify the local set, fail closed
+# 7. replace the draft's two machine-specific files with the signed ones
+gh release upload vX.Y.Z --clobber dist/SHA256SUMS dist/provenance.json dist/SHA256SUMS.sig
+# 8. hard gate: verify the draft exactly as a consumer will download it
+rm -rf /tmp/tainlock-check
+gh release download vX.Y.Z -D /tmp/tainlock-check
+Scripts/verify-release.sh /tmp/tainlock-check
+gh release edit vX.Y.Z --notes-file <notes>
+gh release edit vX.Y.Z --draft=false   # 9. only after step 8 passed
 ```
+
+**Why step 7 uploads three files.** The staged draft holds the runner's
+whole `dist/`. `provenance.json` records each machine's toolchain versions,
+so the runner's copy and the `SHA256SUMS` line covering it differ from the
+maintainer's, and the signature is over the maintainer's `SHA256SUMS`.
+Uploading only `SHA256SUMS.sig`, as this section said until `v0.2.0`,
+publishes a signature over bytes the release does not serve, and every
+consumer's step 2a fails (P59-F1 in [`AUDIT_HISTORY.md`](AUDIT_HISTORY.md),
+caught before `v0.2.0` was published). The tarball (deterministic) and the
+SBOM (machine-independent since P58, §4) are byte-identical on both sides,
+so the runner's copies stay. Step 8 checks that, so it is a hard gate:
+`--draft=false` does not run until the downloaded draft verifies.
+
+**The Release workflow must not be re-run after step 7.** While the release
+is a draft, a re-run takes `release.yml`'s refresh path and re-uploads the
+runner's `dist/` with `--clobber`, putting the runner's `SHA256SUMS` and
+`provenance.json` back beside the signature. After a re-run, repeat steps 7
+and 8.
 
 The tag-push workflow ([`release.yml`](.github/workflows/release.yml))
 rebuilds and re-tests the tagged commit on **both** toolchains CI verifies
@@ -251,8 +275,9 @@ rebuilds and re-tests the tagged commit on **both** toolchains CI verifies
 which staging `needs:`; enforced by `Scripts/check-release-toolchain.py`,
 P53 Item 5) — produces the same deterministic
 artifact set, and stages a **draft** release — unsigned, clearly labeled —
-that only becomes a release after the maintainer's local hashes match and
-the signature is attached. Consumers verify with
+that only becomes a release after the maintainer's tarball hash matches, the
+signed `SHA256SUMS`, `provenance.json` and signature replace the runner's,
+and the downloaded draft verifies. Consumers verify with
 [`VERIFYING.md`](VERIFYING.md) or `Scripts/verify-release.sh`.
 
 **CI proof.** The `supply-chain` job runs the whole sign/verify round-trip
@@ -284,7 +309,7 @@ absent from the anchor, re-signing an already-signed set, signing a `dist/` buil
 from a different commit, building into a non-empty directory, and building from a
 dirty tree. Every one exits non-zero.
 
-Two things the rehearsal could **not** cover, both recorded rather than glossed:
+What the rehearsal **did not** cover, recorded rather than glossed:
 
 - `sign-release.sh --init` requires an interactive terminal (it refuses a
   non-TTY precisely so it cannot silently mint a passphraseless key — that
@@ -296,6 +321,12 @@ Two things the rehearsal could **not** cover, both recorded rather than glossed:
   committed before the v0.2.0 tag, with its fingerprint published in the
   launch article on Medium and a LinkedIn post, so step 0 of `VERIFYING.md`
   has an anchor to pin from that release on.
+- It never staged a draft and verified what the draft serves. It signed and
+  verified a local set only, so it could not see that the documented upload
+  (the signature alone) left the runner's `SHA256SUMS` beside a signature
+  over the maintainer's. Publishing `v0.2.0` found it before the release was
+  public (P59-F1 in [`AUDIT_HISTORY.md`](AUDIT_HISTORY.md)); the release
+  process above now downloads and verifies the draft before publishing.
 
 ## 4. SBOM
 
