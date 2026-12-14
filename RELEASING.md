@@ -31,7 +31,10 @@ purpose — the signing key never touches CI.
    that made the change (their standing same-commit rules).
 5. The key that will sign is in [`RELEASE_SIGNING_KEYS`](RELEASE_SIGNING_KEYS),
    **committed before the tag**, so the tagged tree carries its own trust
-   anchor; and its fingerprint is published outside GitHub, in the project's launch article on Medium and a LinkedIn post, both under the maintainer's name.
+   anchor; and its fingerprint is published outside GitHub: for v0.2.0, in a
+   [LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/)
+   under the maintainer's name, and it will also appear in the project's
+   launch article on Medium when that is published.
    A key added after the tag would leave the tagged tree unable to verify
    itself.
 
@@ -115,6 +118,8 @@ happens anyway, repeat steps 6 and 7 before publishing.
 
 Same as the supply chain's ([`SUPPLY_CHAIN.md`](SUPPLY_CHAIN.md) §7): source
 (not binary) reproducibility; the trust anchor lives in the repository it
-anchors, compensated by out-of-band fingerprint publication (the project's launch article on Medium and a LinkedIn post, both under the maintainer's name) and signed-tag
+anchors, compensated by out-of-band fingerprint publication (a [LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/)
+under the maintainer's name, and the project's launch article on Medium when
+that is published) and signed-tag
 continuity. A release is a claim about a source tree, not about any compiled
 binary.

@@ -1677,8 +1677,10 @@ direction, which is also closed.
 history together. The protection is **tamper-evident against consumers who
 pinned once, not tamper-proof against a first-contact attacker.**
 **Direction** — OPEN. **Compensating control** — trust-on-first-use continuity,
-signed tags, out-of-band fingerprints (the launch article on Medium and a
-LinkedIn post, under the maintainer's name), and CI holding no signing secret (it signs
+signed tags, out-of-band fingerprints (a
+[LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/)
+under the maintainer's name, and the launch article on Medium when that is
+published), and CI holding no signing secret (it signs
 only with ephemeral keys, to prove the verify path fails closed).
 **Source** — `SUPPLY_CHAIN.md` §7; `VERIFYING.md`.
 

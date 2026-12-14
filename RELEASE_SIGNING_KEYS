@@ -15,15 +15,17 @@
 #     compromise (a commented-out key no longer verifies anything).
 #   - Every addition or revocation is noted in SUPPLY_CHAIN.md and announced
 #     in the release notes, with the key fingerprint published out-of-band:
-#     in the launch article on Medium and a LinkedIn post, both under the
-#     maintainer's name.
+#     in a LinkedIn post under the maintainer's name, and in the project's
+#     launch article on Medium once that is published.
 #   - Honest limit: this file lives in the repository it verifies. An
 #     attacker who can rewrite the repository can swap keys and history
 #     together — pin the fingerprint from an out-of-band source and rely on
 #     continuity (TOFU) across releases, not on this file alone.
 #
 # The first key below was added for v0.2.0, before that tag was cut, so the
-# tagged tree carries its own anchor. Its fingerprint is published in the
-# launch article on Medium and in a LinkedIn post, both under the
-# maintainer's name: compare it there, not only here.
+# tagged tree carries its own anchor. Its fingerprint is published in this
+# LinkedIn post, under the maintainer's name:
+# https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/
+# It will also appear in the launch article on Medium when that is
+# published. Compare it there, not only here.
 tainlock-release namespaces="tainlock-release,git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMhgASbKpL4ixxqrprQpi0ETkjWqSj2bFXoDIpjrwRLe

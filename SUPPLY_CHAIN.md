@@ -213,7 +213,10 @@ interactive terminal and then *checks* the passphrase took, deleting the
 key if not — checked, never hoped). Rotation appends; compromise is
 announced by commenting the key out (revocation) in the same commit that
 discloses it. Fingerprints are published out-of-band with each release:
-in the project's launch article on Medium and a LinkedIn post, both under the maintainer's name.
+for v0.2.0, in a
+[LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/)
+under the maintainer's name, and it will also appear in the project's launch
+article on Medium when that is published.
 
 **Binding, not convention:** `sign-release.sh` refuses to sign an artifact
 set whose recorded commit (`provenance.json`, covered by `SHA256SUMS`)
@@ -323,8 +326,9 @@ What the rehearsal **did not** cover, recorded rather than glossed:
 - Until v0.2.0, `RELEASE_SIGNING_KEYS` held **zero** key lines, and
   verification correctly failed closed: `verify-release.sh` refuses an empty
   anchor with "there is nothing to verify against". The first key was
-  committed before the v0.2.0 tag, with its fingerprint published in the
-  launch article on Medium and a LinkedIn post, so step 0 of `VERIFYING.md`
+  committed before the v0.2.0 tag, with its fingerprint published in a
+  [LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/)
+  (and, once it is published, the launch article on Medium), so step 0 of `VERIFYING.md`
   has an anchor to pin from that release on.
 - It never staged a draft and verified what the draft serves. It signed and
   verified a local set only, so it could not see that the documented upload
@@ -456,8 +460,9 @@ them.
 - **The trust anchor lives in the repo it anchors.** `RELEASE_SIGNING_KEYS`
   is committed; an attacker who can rewrite the repository can swap keys
   and history together. Compensating controls: out-of-band fingerprint
-  publication (the launch article on Medium and a LinkedIn post, under the
-  maintainer's name), TOFU continuity across releases, and signed tags (rewriting
+  publication (a [LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/)
+  under the maintainer's name, and the launch article on Medium when that is
+  published), TOFU continuity across releases, and signed tags (rewriting
   a signed tag breaks verification for anyone who pinned the key earlier).
   This is tamper-*evident* against consumers who pinned once, not
   tamper-proof against a first-contact attacker. GitHub's infrastructure is

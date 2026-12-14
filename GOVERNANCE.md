@@ -7,8 +7,9 @@ governance a larger project would have.
 
 ## Current reality: single maintainer
 
-Tainlock has **one maintainer** — Sanjay Kumar — who is also, to date, the
-sole author. Every commit in the history carries the same author email
+Tainlock has **one maintainer** — Sanjay Kumar, whose LinkedIn and Medium
+accounts carry the name Sanjay Chauhan — who is also, to date, the sole
+author. Every commit in the history carries the same author email
 (`git log --format='%ae' | sort -u` prints one line), so the provenance of
 the existing code is attributable without a sign-off trail (contributions
 going forward are covered by the DCO;

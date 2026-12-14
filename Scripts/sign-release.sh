@@ -75,8 +75,9 @@ if [ "${1:-}" = "--init" ]; then
     # minted in one namespace never verifies in the other.
     echo "$principal namespaces=\"$namespace,git\" $(cut -d' ' -f1-2 "$key.pub")"
     echo
-    echo "Publish the key fingerprint OUT-OF-BAND as well (the launch article" \
-         "on Medium and a LinkedIn post; RELEASING.md precondition 5): a key" \
+    echo "Publish the key fingerprint OUT-OF-BAND as well (a LinkedIn post" \
+         "under the maintainer's name, and the launch article on Medium once" \
+         "that is published; RELEASING.md precondition 5): a key" \
          "that only exists in the repo it verifies is a weaker anchor. Fingerprint:"
     ssh-keygen -lf "$key.pub"
     exit 0

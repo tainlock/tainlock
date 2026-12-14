@@ -29,8 +29,13 @@ Because that file lives in the same repository it verifies, do not take it
 purely on faith on first contact:
 
 - compare the key fingerprint against the one published outside GitHub, in
-  the project's launch article on Medium and a LinkedIn post, both under the maintainer's name (the release notes repeat it, but they live on the same host as
-  this file), and
+  [this LinkedIn post](https://www.linkedin.com/posts/sanjay-chauhan-ios_a-question-for-ios-developers-adding-ai-features-share-7538263458614587392-P7fa/),
+  under the maintainer's name; it will also appear in the project's launch
+  article on Medium when that is published. The repository names the
+  maintainer Sanjay Kumar; the maintainer's LinkedIn and Medium accounts
+  carry the name Sanjay Chauhan, so the post is the maintainer's. The release
+  notes repeat the fingerprint, but they live on the same host as this
+  file; and
 - once you have verified a release, **pin your copy** of the file; future
   releases should verify against the copy you already trust (trust on first
   use, continuity thereafter). A key that changes without an announced,
