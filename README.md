@@ -1,5 +1,7 @@
 # Tainlock
 
+![Tainlock: the gate never asks the model.](.github/assets/tainlock-banner.png)
+
 **Deterministic trust-boundary guardrails for App Intents + Foundation Models.**
 
 When your iOS app lets an AI agent — Siri, or your own on-device Foundation
