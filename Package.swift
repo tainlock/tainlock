@@ -72,15 +72,13 @@ let package = Package(
         // SwiftPM forbids `unsafeFlags` in packages consumed as dependencies.
         .target(
             name: "Tainlock",
-            // The DocC catalog is EXCLUDED, not declared as a resource.
-            // Declaring it would bundle the articles into every app that links
-            // Tainlock — shipping documentation bytes to a device for no
-            // runtime purpose. Documentation is built out of band with
-            // `xcodebuild docbuild`, which reads the catalog from the source
-            // tree directly. Excluding it also silences SwiftPM's "found 1
-            // file(s) which are unhandled" warning, which was noise on every
-            // build and therefore trained everyone to skim warnings.
-            exclude: ["Tainlock.docc"],
+            // Tainlock.docc is deliberately NOT excluded. Excluding it hid the
+            // catalog from `xcodebuild docbuild` and from swift-docc-plugin
+            // (which Swift Package Index injects), so the published docs had
+            // no articles. Checked 2026-12-15 on Xcode 26.5 and 27.2 without
+            // the exclude: SwiftPM prints no "unhandled file" warning, and no
+            // catalog content appears in the debug macOS or iOS Simulator
+            // build products.
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
