@@ -51,6 +51,8 @@ public enum TrustLevel: Int, Comparable, Sendable, Codable {
 /// label* with no greppable call site, silently laundering provenance — the
 /// exact bypass this type exists to prevent.
 public struct Tainted<Value>: Sendable where Value: Sendable {
+    /// The trust level this value carries. A value derived from several
+    /// tainted inputs carries the worst (highest) of their levels.
     public let trust: TrustLevel
 
     /// The provenance chain: a human-readable audit trail of where this
@@ -67,6 +69,18 @@ public struct Tainted<Value>: Sendable where Value: Sendable {
 
     private let value: Value
 
+    /// Wraps `value` with the trust level `trust` and starts its provenance
+    /// chain with `origin`.
+    ///
+    /// The trust level is the caller's declaration. Tainlock does not verify
+    /// it: a value labelled more trusted than its real source is gated as the
+    /// label says (ASSUMPTIONS.md A2).
+    ///
+    /// - Parameters:
+    ///   - value: the payload to wrap.
+    ///   - trust: where the payload came from.
+    ///   - origin: a human-readable source description, recorded in
+    ///     ``provenance`` and in audit records.
     public init(_ value: Value, trust: TrustLevel, origin: String) {
         self.value = value
         self.trust = trust

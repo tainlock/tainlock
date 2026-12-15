@@ -15,9 +15,13 @@ import Foundation
 /// The inputs a policy evaluates: what the action can do, and the worst
 /// trust level of the data flowing into it.
 public struct PolicyContext: Sendable {
+    /// The capabilities the action declared.
     public let capabilities: Capability
+    /// The worst trust level among the action's inputs.
     public let incomingTrust: TrustLevel
+    /// The name of the intent being decided, as passed to the gate.
     public let intentName: String
+    /// Whether the host reported the device as locked at decision time.
     public let isDeviceLocked: Bool
     /// Signals observed while canonicalizing the action's text inputs
     /// (see ``Canonicalizer``). Empty when no input was canonicalized.
@@ -37,6 +41,9 @@ public struct PolicyContext: Sendable {
     /// vouch for is not satisfied.
     public let auditDurability: AuditDurabilityState
 
+    /// Creates a context. The gate builds one for every decision; build one
+    /// yourself to call ``Policy/decide(_:)`` or ``Policy/explain(_:)``
+    /// directly, for example in a test.
     public init(
         capabilities: Capability,
         incomingTrust: TrustLevel,
@@ -76,6 +83,14 @@ public struct Rule: Sendable {
 
     let evaluate: @Sendable (PolicyContext) -> Disposition?
 
+    /// Creates a rule from a closure.
+    ///
+    /// - Parameters:
+    ///   - name: the identifier used in traces and audit notes.
+    ///   - remediation: an optional static hint shown in traces and denials.
+    ///   - evaluate: returns a disposition when the rule applies, or `nil`
+    ///     when it does not. It should be deterministic: the gate evaluates
+    ///     the policy more than once per action.
     public init(
         name: String = "custom",
         remediation: String? = nil,
@@ -92,6 +107,10 @@ public struct Rule: Sendable {
 public struct Policy: Sendable {
     let rules: [Rule]
 
+    /// Creates a policy from the rules listed in `build`. Order does not
+    /// change the severity of the result, because the strictest disposition
+    /// wins. Between rules of equal severity the earlier one wins, so order
+    /// can change which rule's reason is reported.
     public init(@PolicyBuilder _ build: () -> [Rule]) {
         self.rules = build()
     }

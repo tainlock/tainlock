@@ -104,6 +104,14 @@ public struct EgressPolicy: Sendable {
     /// Allow data: URIs? Almost always should be false for untrusted flows.
     public let allowDataURIs: Bool
 
+    /// Creates an egress policy. Entries in `allowedHosts` are canonicalized
+    /// the same way destinations are parsed at check time.
+    ///
+    /// - Parameters:
+    ///   - allowedHosts: hostnames the app legitimately talks to, matched
+    ///     exactly, never by suffix.
+    ///   - denyUnknownHosts: whether a host outside the allowlist is a finding.
+    ///   - allowDataURIs: whether `data:` URIs are permitted.
     public init(allowedHosts: Set<String>, denyUnknownHosts: Bool = true, allowDataURIs: Bool = false) {
         // Canonicalize entries the SAME way URLs are parsed at check time, so an
         // IDN/punycode entry and the host Foundation decodes from a URL compare
@@ -326,6 +334,8 @@ public struct EgressPolicy: Sendable {
 /// Inspects model output and outbound payloads for mechanical exfiltration
 /// vectors. Stateless and `Sendable`; see the type-level note for honest limits.
 public struct OutputGuard: Sendable {
+    /// The destination allowlist this guard checks outbound URLs and hosts
+    /// against.
     public let egress: EgressPolicy
     private let canaries: CanaryRegistry
     private let sensitiveData: SensitiveDataDetector?

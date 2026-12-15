@@ -16,8 +16,13 @@ import Foundation
 /// The developer declares these per-intent. Tainlock uses them — together
 /// with the trust level of the data flowing in — to decide when an action
 /// is dangerous enough to require confirmation, authentication, or a block.
+///
+/// The gate decides from the declaration alone. It cannot see what an action
+/// really does, so an undeclared side effect is not gated (ASSUMPTIONS.md A1).
 public struct Capability: OptionSet, Sendable, Codable, Hashable {
+    /// The bit set backing this option set. Each built-in capability is one bit.
     public let rawValue: Int
+    /// Creates a capability set from its raw bits.
     public init(rawValue: Int) { self.rawValue = rawValue }
 
     // — The three legs of the lethal trifecta —

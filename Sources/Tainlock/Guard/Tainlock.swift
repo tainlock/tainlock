@@ -467,8 +467,12 @@ public struct EgressCheck: Sendable {
 /// The gate. Construct one (typically app-wide) wiring a ``TainlockHost``, then
 /// wrap every risky action in ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
 public struct Tainlock: Sendable {
+    /// The rules every guarded action is decided by.
     public let policy: Policy
+    /// The app-supplied host that presents confirmation and authentication
+    /// checkpoints and reports device state, such as whether it is locked.
     public let host: TainlockHost
+    /// Scans and redacts the text inputs of a guarded action.
     public let redactor: Redactor
     /// The decision stream every gate outcome is appended to. Exposed so
     /// adapters that must record their own refusals (e.g. `TainlockFM`'s
@@ -492,6 +496,18 @@ public struct Tainlock: Sendable {
     /// decision.
     public let diagnostics: (any DiagnosticSink)?
 
+    /// Creates a gate.
+    ///
+    /// - Parameters:
+    ///   - policy: the rules to decide by. Defaults to ``Policy/strictDefault``.
+    ///   - host: the app's checkpoint and device-state host.
+    ///   - redactor: the input scanner. Defaults to the standard configuration.
+    ///   - audit: the log every decision is appended to. Defaults to
+    ///     ``AuditLog/shared``.
+    ///   - pendingActions: where to record actions denied because no
+    ///     checkpoint could be presented. Optional.
+    ///   - diagnostics: an observability sink. Optional; it cannot alter a
+    ///     decision.
     public init(
         policy: Policy = .strictDefault,
         host: TainlockHost,
