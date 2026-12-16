@@ -182,7 +182,30 @@ struct GateReentrancyTests {
         #expect(third.outcome == .deniedByBudget)
     }
 
-    @Test("Runaway recursion is cut by the depth cap, fail closed", .timeLimit(.minutes(1)))
+    // The `.timeLimit(.minutes(10))` on the five tests in this file is a HANG
+    // DETECTOR, not a performance claim. It exists so that a deadlock fails
+    // fast and names the test; it says nothing about how fast the gate is.
+    //
+    // Why ten minutes (measured 2026-12-16): the limit counts wall-clock
+    // time, and wall-clock time includes queue time, not only the test's own
+    // work.
+    // - Alone under `swift test --sanitize=thread --filter
+    //   GateConcurrencyTests` (Xcode 26.5, three runs) each of the five
+    //   took 8-24 ms.
+    // - In the full suite under `swift test --sanitize=thread`, where tests
+    //   run in parallel, the same five reported 48-55 s locally (Xcode
+    //   26.5), 214.8-215.6 s in CI run 17 (all passed) and 158.3-158.4 s in
+    //   CI run 18 (CI pins Xcode 26.4.1), where three of them failed the
+    //   old one-minute limit.
+    // - No ThreadSanitizer report appeared in any of those runs.
+    // Across all eight limits in Tests/ (the other three are in
+    // TainlockDetectTests.swift) CI reported 158-216 s. Ten minutes is about
+    // 2.8x the worst of those and still finite, so a real deadlock is still
+    // caught. Run 17 passed with every one of these tests far past one
+    // minute and run 18 failed at less; why the limit fires in one run and
+    // not the other is NOT established. That its timer waits behind the same
+    // saturated thread pool as the test body is an unverified hypothesis.
+    @Test("Runaway recursion is cut by the depth cap, fail closed", .timeLimit(.minutes(10)))
     func depthCapStopsRecursion() async throws {
         let audit = AuditLog()
         let s = Tainlock(policy: Policy {}, host: FakeHost(), audit: audit)
@@ -209,7 +232,8 @@ struct GateReentrancyTests {
         #expect(denial.provenance.contains { $0.hasPrefix("nesting-depth:") })
     }
 
-    @Test("A depth-cap denial still consumes budget — hammering the breaker cannot mint fresh headroom", .timeLimit(.minutes(1)))
+    // Hang detector, not a performance claim: see the note above depthCapStopsRecursion.
+    @Test("A depth-cap denial still consumes budget — hammering the breaker cannot mint fresh headroom", .timeLimit(.minutes(10)))
     func depthCapDenialConsumesBudget() async throws {
         let audit = AuditLog()
         let s = Tainlock(policy: Policy {}, host: FakeHost(), audit: audit)
@@ -251,7 +275,8 @@ struct GateReentrancyTests {
         #expect(last.outcome == .deniedByBudget)
     }
 
-    @Test("Parallel children fanned out inside one body all link to the same parent and each charge once", .timeLimit(.minutes(1)))
+    // Hang detector, not a performance claim: see the note above depthCapStopsRecursion.
+    @Test("Parallel children fanned out inside one body all link to the same parent and each charge once", .timeLimit(.minutes(10)))
     func parallelNestedChildren() async throws {
         let audit = AuditLog()
         let s = Tainlock(policy: Policy {}, host: FakeHost(), audit: audit)
@@ -320,7 +345,8 @@ struct GateReentrancyTests {
 @Suite("Gate parallel consistency")
 struct GateParallelConsistencyTests {
 
-    @Test("100 parallel guarded actions all charge the shared ledger — no lost updates", .timeLimit(.minutes(1)))
+    // Hang detector, not a performance claim: see the note above depthCapStopsRecursion.
+    @Test("100 parallel guarded actions all charge the shared ledger — no lost updates", .timeLimit(.minutes(10)))
     func parallelChargesAreNeverLost() async throws {
         let audit = AuditLog()
         let s = Tainlock(policy: Policy {}, host: FakeHost(), audit: audit)
@@ -356,7 +382,8 @@ struct GateParallelConsistencyTests {
         #expect(entries.filter { $0.outcome == .deniedByBudget }.count == 1)
     }
 
-    @Test("Under contention a partial cap admits exactly the cap, no more", .timeLimit(.minutes(1)))
+    // Hang detector, not a performance claim: see the note above depthCapStopsRecursion.
+    @Test("Under contention a partial cap admits exactly the cap, no more", .timeLimit(.minutes(10)))
     func contendedCapAdmitsExactlyTheCap() async throws {
         let s = Tainlock(policy: Policy {}, host: FakeHost(), audit: AuditLog(capacity: 200))
         let tracker = BudgetTracker(budget: ResourceBudget(maxSteps: 60))

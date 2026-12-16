@@ -782,7 +782,32 @@ struct CanaryRegistryTests {
         #expect(reg.mint(purpose: "a").token != reg.mint(purpose: "b").token)
     }
 
-    @Test("A mint flood cannot grow the registry past its hard cap; eviction is oldest-first and visible", .timeLimit(.minutes(1)))
+    // The `.timeLimit(.minutes(10))` on the three flood tests in this file
+    // (this one, inMemoryChainStaysBounded and floodedWindowStaysBounded) is
+    // a HANG DETECTOR, not a performance claim. It exists so that a deadlock
+    // or an unbounded loop fails fast and names the test; it says nothing
+    // about how fast the registry, the chain or the detector is.
+    //
+    // Why ten minutes (measured 2026-12-16): the limit counts wall-clock
+    // time, and wall-clock time includes queue time, not only the test's own
+    // work.
+    // - Alone under `swift test --sanitize=thread` (Xcode 26.5, three runs,
+    //   load average 22-50): mint flood 0.03-0.22 s, in-memory chain
+    //   10.6-19.7 s, sustained flood 45.2-60.2 s. Unlike the gate tests in
+    //   GateConcurrencyTests.swift, two of these do real work under TSan.
+    // - In the full suite under `swift test --sanitize=thread`, where tests
+    //   run in parallel, the three reported 54.8 / 57.9 / 68.9 s locally
+    //   (Xcode 26.5), 214.9 / 214.9 / 213.2 s in CI run 17 and 158.2 /
+    //   158.4 / 159.2 s in CI run 18 (CI pins Xcode 26.4.1). All passed,
+    //   though every one was past the old one-minute limit.
+    // - No ThreadSanitizer report appeared in any of those runs.
+    // Across all eight limits in Tests/ (the other five are in
+    // GateConcurrencyTests.swift, three of which failed the one-minute limit
+    // in run 18) CI reported 158-216 s. Ten minutes is about 2.8x the worst
+    // of those and still finite, so a real hang is still caught. Why a
+    // limit fires in one run and not another is NOT established; see the
+    // note in GateConcurrencyTests.swift.
+    @Test("A mint flood cannot grow the registry past its hard cap; eviction is oldest-first and visible", .timeLimit(.minutes(10)))
     func mintFloodStaysBounded() {
         // Adversarial shape: a stuck loop (or hostile driver) minting a canary
         // per request. The registry must stay at its cap — bounding both
@@ -867,7 +892,8 @@ struct SecureAuditLogTests {
         }
     }
 
-    @Test("An in-memory chain is hard-capped under a decision flood and the retained chain stays verifiable", .timeLimit(.minutes(1)))
+    // Hang detector, not a performance claim: see the note above mintFloodStaysBounded.
+    @Test("An in-memory chain is hard-capped under a decision flood and the retained chain stays verifiable", .timeLimit(.minutes(10)))
     func inMemoryChainStaysBounded() async throws {
         // Adversarial shape: a decision flood against the default in-memory
         // log. Memory must stop at the cap, pruning the OLDEST — and the
@@ -1201,7 +1227,8 @@ struct AnomalyDetectorTests {
         #expect(!all.contains { $0.kind == .probingBurst })
     }
 
-    @Test("A sustained high-rate flood cannot grow the window past its bound — and detection still fires through the cap", .timeLimit(.minutes(1)))
+    // Hang detector, not a performance claim: see the note above mintFloodStaysBounded.
+    @Test("A sustained high-rate flood cannot grow the window past its bound — and detection still fires through the cap", .timeLimit(.minutes(10)))
     func floodedWindowStaysBounded() async {
         // Adversarial shape: a compromised model hammering the gate produces
         // thousands of entries within the time horizon (1 kHz here), so
