@@ -883,6 +883,13 @@ jobs:
           && needs.build-test-xcode27.result == 'success'
           && needs.sdk-drift.result == 'success' }}
     runs-on: macos-26
+    # A ceiling for the whole job, so a hang cannot run to GitHub's 6-hour
+    # default. The per-test `.timeLimit(.minutes(10))` hang detectors in
+    # GateConcurrencyTests and TainlockDetectTests catch a hang inside those
+    # eight tests; this catches one anywhere else, including in a test with no
+    # limit. Runs 15-18 took 347-596 s (about 6-10 minutes), measured
+    # 2026-12-16; 30 minutes is about 3x the slowest of them.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
