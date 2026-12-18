@@ -12,7 +12,7 @@ surfaces and the guarantees they share:
 
 - **Enriched errors** — a thrown ``TainlockError`` tells you *what* refused,
   *why*, and what to do about it.
-- **Explain mode** — ``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:)``
+- **Explain mode** — ``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:auditDurability:)``
   prints the full decision trace without running anything.
 - **Structured diagnostics** — ``DiagnosticSink`` streams redaction-safe
   events from the gate, egress, anomaly, and budget subsystems.
@@ -85,7 +85,7 @@ final: deny — Untrusted content cannot drive an external action while private 
 remediation: Restructure so no single action combines private data, untrusted content, and an external send: …
 ```
 
-``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:)``
+``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:auditDurability:)``
 mirrors `guardAction`'s decision computation faithfully:
 
 - empty `inputs` fail closed to `.untrusted`,
@@ -156,7 +156,7 @@ initializer that *is* the redaction boundary.
 | Question | Surface |
 |---|---|
 | "Why did this throw?" | The error's reason + ``TainlockError/guidance`` |
-| "Which rule would fire if…?" | ``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:)`` |
+| "Which rule would fire if…?" | ``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:auditDurability:)`` |
 | "What has the gate been deciding?" | The audit log (`decided-by:` notes) |
 | "Live visibility in Console/Instruments?" | ``DiagnosticSink`` / ``OSLogDiagnosticSink`` |
 | "Did I misconfigure Tainlock itself?" | `Assurance` (TainlockDetect) |

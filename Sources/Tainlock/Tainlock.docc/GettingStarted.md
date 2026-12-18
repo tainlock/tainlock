@@ -59,7 +59,7 @@ let shaped = redactor.shape(
 
 ### 4. Gate the dangerous action
 
-Wrap the side effect in ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
+Wrap the side effect in ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
 The strict default policy is **deny-by-default for the lethal trifecta**: an
 action that reads private data, ingests untrusted content, and can act externally
 is refused when the incoming data is not first-party `.trusted`. Catch the refusal
@@ -159,7 +159,7 @@ do {
 ## The ladder: three tiers, one gate
 
 Tainlock is layered so a team grows into it without rewriting anything. Every
-tier bottoms out in the same ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``
+tier bottoms out in the same ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``
 against the same rules — a higher tier adds vocabulary, never a fork.
 
 1. **Drop-in defaults** — what this walkthrough's core is: `Tainlock(host:)`
