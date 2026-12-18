@@ -155,7 +155,7 @@ public enum DecisionAttribution: Sendable, Equatable {
     }
 }
 
-/// The gate-level decision trace ``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:)``
+/// The gate-level decision trace ``Tainlock/explain(intent:capabilities:inputs:canonicalization:injectionSignals:floor:auditDurability:)``
 /// returns: the context `guardAction` would compute from the same
 /// declarations, the full per-rule policy trace, the floor merge, and the
 /// attribution of the final disposition.

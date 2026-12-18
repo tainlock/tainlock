@@ -654,7 +654,7 @@ public enum TainlockRules {
     /// Async variant of ``withPack(_:operation:)``.
     ///
     /// `operation` runs in the CALLER's isolation (`nonisolated(nonsending)`),
-    /// the same property ``Tainlock/guardAction`` is built on — a
+    /// the same property ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)`` is built on — a
     /// `@MainActor` caller's operation runs on the main actor, across every
     /// suspension. This spelling replaced `withPack(_:operation:isolation:)`
     /// in 0.2.0 (P52-F8, before any tag): the `isolation:` parameter

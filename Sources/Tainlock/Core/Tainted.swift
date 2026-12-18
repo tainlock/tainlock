@@ -269,7 +269,7 @@ extension Tainted {
 /// that returns a typed enum, not free text). The reason is recorded in the
 /// returned value's `provenance` chain; it reaches the audit log only once that
 /// provenance is passed to
-/// ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
+/// ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
 ///
 /// Modeled on the `DECLASSIFY(src, dst)` operation in deterministic
 /// information-flow architectures (e.g. the "Trinity" TCB design).

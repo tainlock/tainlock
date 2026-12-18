@@ -207,7 +207,7 @@ extension TainlockError: LocalizedError {
 ///
 /// **Every member is called from the CALLER'S isolation, not from any actor
 /// or executor of Tainlock's own.** `guardAction` is `nonisolated(nonsending)`
-/// (see ``Tainlock/guardAction(intent:capabilities:inputs:body:)`` and
+/// (see ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)`` and
 /// `DecisionToken.swift` for why: a `@MainActor` caller must be able to bind
 /// main-actor state). So a host called from a `@MainActor` context runs on the
 /// main actor, and a host called from a detached task or a background actor
@@ -429,7 +429,7 @@ public enum EgressSinkKind: String, Sendable, Equatable, Hashable, Codable, Case
 }
 
 /// Bundles an egress inspector with the resolved outbound payload/destination to
-/// screen before the guarded body runs. Pass to ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
+/// screen before the guarded body runs. Pass to ``Tainlock/guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
 ///
 /// The payload and destination are FROZEN at the call: exactly these bytes are
 /// screened, and only these bytes. A body that re-renders its outbound content
@@ -465,7 +465,7 @@ public struct EgressCheck: Sendable {
 }
 
 /// The gate. Construct one (typically app-wide) wiring a ``TainlockHost``, then
-/// wrap every risky action in ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
+/// wrap every risky action in ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
 public struct Tainlock: Sendable {
     /// The rules every guarded action is decided by.
     public let policy: Policy
@@ -1620,7 +1620,7 @@ public struct Tainlock: Sendable {
     }
 
     /// The token-free convenience overload: identical gate, body takes no
-    /// receipt. See ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
+    /// receipt. See ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``.
     @discardableResult
     nonisolated(nonsending)
     public func guardAction<Output: Sendable>(

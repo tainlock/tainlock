@@ -99,7 +99,7 @@ extension Tainlock {
     /// `structuralInjectionRequiresConfirmation` has nothing to fire on.
     ///
     /// Identical gate semantics: this forwards to the frozen
-    /// ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)``
+    /// ``guardAction(intent:capabilities:inputs:provenance:canonicalization:injectionSignals:floor:binding:budget:egress:consent:summary:perform:)-(_,_,_,_,_,_,_,_,_,_,_,_,(DecisionToken)->Output)``
     /// and differs from the hand-written spelling in nothing but who
     /// assembles the arguments.
     ///
